@@ -1,0 +1,129 @@
+{
+  "_about": "คำอ่านภาพแผนการเรียนโดย Claude (อ่านภาพโดยตรงที่ขยาย 3-6 เท่า) ใช้เป็นแหล่งอ้างอิงหลักแทนผล VLM เพราะเป็นหลักสูตรปัจจุบัน",
+  "_method": "ขยายภาพ 3x ด้วย LANCZOS แล้วครอปเป็นซีกซ้าย-ขวา อ่านทีละคอลัมน์ จุดที่สงสัยซูมซ้ำที่ 6x",
+  "_caveat": "ผู้อ่านเป็นโมเดล AI เช่นกัน ไม่ใช่ ground truth ที่พิสูจน์แล้ว ช่องที่ทำเครื่องหมาย needs_human_check ต้องให้คนเปิดภาพตรวจ",
+  "programs": [
+    {
+      "program_id": "iot_bachelor_2569",
+      "source_image": "หลักสูตรรวมไอโอที1ปริ-2569.jpg",
+      "title_th": "วศ.บ.วิศวกรรมระบบไอโอทีและสารสนเทศ (ฉบับปรับปรุง พ.ศ. 2569)",
+      "total_credits": 138,
+      "plans": ["PLAN 1: PROJECT", "PLAN 2: CO-OP/ABROAD"],
+      "legend": {"MATH-SC": "แดง", "MAJOR": "น้ำเงินเข้ม", "GEN-ED": "ชมพูบานเย็น", "FREE": "ส้ม"},
+      "confidence": "สูง — อ่านครบทุกกล่อง ตัวอักษรคมชัดที่ 3x",
+      "courses": [
+        {"semester": "1/1", "code": "01006030", "name": "CALCULUS 1", "credits": 3, "category": "MATH-SC", "plan": null},
+        {"semester": "1/1", "code": "01006020", "name": "GEN PHYS 1", "credits": 3, "category": "MATH-SC", "plan": null},
+        {"semester": "1/1", "code": "01006021", "name": "GEN PHYS LAB 1", "credits": 1, "category": "MATH-SC", "plan": null},
+        {"semester": "1/1", "code": "01236604", "name": "CIRCUIT ELEC", "credits": 3, "category": "MAJOR", "plan": null},
+        {"semester": "1/1", "code": "01006012", "name": "COM PROG", "credits": 3, "category": "MAJOR", "plan": null},
+        {"semester": "1/1", "code": "01236611", "name": "INTRO IOT", "credits": 3, "category": "MAJOR", "plan": null},
+        {"semester": "1/1", "code": "01236605", "name": "CIR ELEC LAB", "credits": 1, "category": "MAJOR", "plan": null},
+        {"semester": "1/1", "code": "01236610", "name": "3D DRAWING", "credits": 1, "category": "MAJOR", "plan": null},
+        {"semester": "1/1", "code": "90641008", "name": "INTRO ENGLISH", "credits": 0, "category": "GEN-ED", "plan": null},
+        {"semester": "1/1", "code": "90642036", "name": "PRE ACT", "credits": 1, "category": "GEN-ED", "plan": null},
+        {"semester": "1/1", "code": "90641007", "name": "DIGI CITIZEN", "credits": 3, "category": "GEN-ED", "plan": null},
+
+        {"semester": "1/2", "code": "01006031", "name": "CALCULUS 2", "credits": 3, "category": "MATH-SC", "plan": null},
+        {"semester": "1/2", "code": "01006022", "name": "GEN PHYS 2", "credits": 3, "category": "MATH-SC", "plan": null},
+        {"semester": "1/2", "code": "01006023", "name": "GEN PHYS LAB 2", "credits": 1, "category": "MATH-SC", "plan": null},
+        {"semester": "1/2", "code": "01236251", "name": "DISCR MATH", "credits": 3, "category": "MATH-SC", "plan": null},
+        {"semester": "1/2", "code": "01236613", "name": "OOP", "credits": 3, "category": "MAJOR", "plan": null},
+        {"semester": "1/2", "code": "01236601", "name": "PROB STAT", "credits": 3, "category": "MAJOR", "plan": null},
+        {"semester": "1/2", "code": "01236619", "name": "INTERACT DE", "credits": 3, "category": "MAJOR", "plan": null},
+        {"semester": "1/2", "code": "90642118", "name": "APP SOFT BUSI", "credits": 2, "category": "GEN-ED", "plan": null},
+        {"semester": "1/2", "code": "90641004", "name": "TEAM PROJ 1", "credits": 1, "category": "GEN-ED", "plan": null},
+
+        {"semester": "2/1", "code": "01236600", "name": "DE & LINEAR AL", "credits": 3, "category": "MATH-SC", "plan": null},
+        {"semester": "2/1", "code": "01236615", "name": "PRINC COM", "credits": 3, "category": "MAJOR", "plan": null},
+        {"semester": "2/1", "code": "01236603", "name": "DIGITAL SYS", "credits": 3, "category": "MAJOR", "plan": null},
+        {"semester": "2/1", "code": "01236609", "name": "DIGITAL LAB", "credits": 1, "category": "MAJOR", "plan": null},
+        {"semester": "2/1", "code": "01236614", "name": "DATA STRUCT", "credits": 3, "category": "MAJOR", "plan": null},
+        {"semester": "2/1", "code": "01236626", "name": "SYS ANA DE", "credits": 3, "category": "MAJOR", "plan": null},
+        {"semester": "2/1", "code": "90641009", "name": "ENG INTER 1", "credits": 3, "category": "GEN-ED", "plan": null},
+
+        {"semester": "2/2", "code": "01236256", "name": "CLOUD LAB", "credits": 1, "category": "MAJOR", "plan": null,
+         "needs_human_check": "ชื่อซ้ำกับ 01236628 ในเทอมเดียวกัน อาจเป็นคนละวิชาที่ย่อชื่อเหมือนกัน"},
+        {"semester": "2/2", "code": "01236616", "name": "DATA COM", "credits": 3, "category": "MAJOR", "plan": null},
+        {"semester": "2/2", "code": "01236618", "name": "MOB APP DEV", "credits": 3, "category": "MAJOR", "plan": null},
+        {"semester": "2/2", "code": "01236627", "name": "COM ORG OS", "credits": 3, "category": "MAJOR", "plan": null},
+        {"semester": "2/2", "code": "01236630", "name": "DATABASE", "credits": 3, "category": "MAJOR", "plan": null},
+        {"semester": "2/2", "code": "01236617", "name": "SEN CYB PHYS", "credits": 3, "category": "MAJOR", "plan": null},
+        {"semester": "2/2", "code": "01236628", "name": "CLOUD LAB", "credits": 1, "category": "MAJOR", "plan": null,
+         "needs_human_check": "ชื่อซ้ำกับ 01236256 ในเทอมเดียวกัน"},
+        {"semester": "2/2", "code": "90641005", "name": "TEAM PROJ 2", "credits": 1, "category": "GEN-ED", "plan": null},
+        {"semester": "2/2", "code": "90641010", "name": "ENG INTER 2", "credits": 3, "category": "GEN-ED", "plan": null},
+
+        {"semester": "3/1", "code": "01236629", "name": "WIRELESS IOT", "credits": 3, "category": "MAJOR", "plan": null},
+        {"semester": "3/1", "code": "01236622", "name": "CYB SECU", "credits": 3, "category": "MAJOR", "plan": null},
+        {"semester": "3/1", "code": "01236621", "name": "AIOT", "credits": 3, "category": "MAJOR", "plan": null},
+        {"semester": "3/1", "code": "01236625", "name": "SEMINAR", "credits": 0, "category": "MAJOR", "plan": null},
+        {"semester": "3/1", "code": "01236623", "name": "IOT LAB 1", "credits": 1, "category": "MAJOR", "plan": null},
+        {"semester": "3/1", "code": "01236612", "name": "MICRO EMBED", "credits": 3, "category": "MAJOR", "plan": null},
+        {"semester": "3/1", "code": "90644xxx", "name": "GEN-ED LANG", "credits": 3, "category": "GEN-ED", "plan": null},
+
+        {"semester": "3/2", "code": "01236620", "name": "PLC IIOT", "credits": 3, "category": "MAJOR", "plan": null},
+        {"semester": "3/2", "code": "0123xxxx", "name": "MAJ ELECTIVE", "credits": 3, "category": "MAJOR", "plan": null, "slot": 1},
+        {"semester": "3/2", "code": "0123xxxx", "name": "MAJ ELECTIVE", "credits": 3, "category": "MAJOR", "plan": null, "slot": 2},
+        {"semester": "3/2", "code": "01236267", "name": "IOT LAB 2", "credits": 1, "category": "MAJOR", "plan": null},
+        {"semester": "3/2", "code": "90xxxxxx", "name": "GEN-ED 1", "credits": 3, "category": "GEN-ED", "plan": null},
+        {"semester": "3/2", "code": "90xxxxxx", "name": "GEN-ED 2", "credits": 3, "category": "GEN-ED", "plan": null},
+        {"semester": "3/2", "code": "90641006", "name": "TEAM PROJ 3", "credits": 1, "category": "GEN-ED", "plan": null},
+
+        {"semester": "3/3", "code": "01006004", "name": "IND TRAINING", "credits": 0, "category": "MAJOR", "plan": null},
+
+        {"semester": "4/1", "code": "01236606", "name": "PROJECT 1", "credits": 3, "category": "MAJOR", "plan": "PLAN 1: PROJECT"},
+        {"semester": "4/1", "code": "0123xxxx", "name": "ELECTIVE", "credits": 3, "category": "MAJOR", "plan": "PLAN 1: PROJECT", "slot": 1},
+        {"semester": "4/1", "code": "0123xxxx", "name": "ELECTIVE", "credits": 3, "category": "MAJOR", "plan": "PLAN 1: PROJECT", "slot": 2},
+        {"semester": "4/1", "code": "xxxxxxx", "name": "FREE ELEC 1", "credits": 3, "category": "FREE", "plan": "PLAN 1: PROJECT"},
+
+        {"semester": "4/2", "code": "01236607", "name": "PROJECT 2", "credits": 3, "category": "MAJOR", "plan": "PLAN 1: PROJECT"},
+        {"semester": "4/2", "code": "0123xxxx", "name": "ELECTIVE", "credits": 3, "category": "MAJOR", "plan": "PLAN 1: PROJECT", "slot": 1},
+        {"semester": "4/2", "code": "01236608", "name": "CAPSTONE", "credits": 1, "category": "MAJOR", "plan": "PLAN 1: PROJECT"},
+        {"semester": "4/2", "code": "xxxxxxx", "name": "FREE ELEC 2", "credits": 3, "category": "FREE", "plan": "PLAN 1: PROJECT"},
+
+        {"semester": "4/1", "code": "01006029", "name": "CO-OP", "credits": 6, "category": "MAJOR", "plan": "PLAN 2: CO-OP/ABROAD",
+         "choice_group": "4/1-plan2", "note": "เลือกอย่างใดอย่างหนึ่งใน choice_group นี้ ไม่ได้เรียนทั้งสาม"},
+        {"semester": "4/1", "code": "01006302", "name": "STDY ABRD", "credits": 6, "category": "MAJOR", "plan": "PLAN 2: CO-OP/ABROAD",
+         "choice_group": "4/1-plan2", "note": "ทางเลือกที่ 2"},
+        {"semester": "4/1", "code": "01006005", "name": "OVRSEA TRNG", "credits": 6, "category": "MAJOR", "plan": "PLAN 2: CO-OP/ABROAD",
+         "choice_group": "4/1-plan2", "note": "ทางเลือกที่ 3"},
+
+        {"semester": "4/2", "code": "0123xxxx", "name": "ELECTIVE", "credits": 3, "category": "MAJOR", "plan": "PLAN 2: CO-OP/ABROAD", "slot": 1},
+        {"semester": "4/2", "code": "0123xxxx", "name": "ELECTIVE", "credits": 3, "category": "MAJOR", "plan": "PLAN 2: CO-OP/ABROAD", "slot": 2},
+        {"semester": "4/2", "code": "0123xxxx", "name": "ELECTIVE", "credits": 3, "category": "MAJOR", "plan": "PLAN 2: CO-OP/ABROAD", "slot": 3},
+        {"semester": "4/2", "code": "01236608", "name": "CAPSTONE", "credits": 1, "category": "MAJOR", "plan": "PLAN 2: CO-OP/ABROAD"},
+        {"semester": "4/2", "code": "xxxxxxx", "name": "FREE ELEC 1", "credits": 3, "category": "FREE", "plan": "PLAN 2: CO-OP/ABROAD"},
+        {"semester": "4/2", "code": "xxxxxxx", "name": "FREE ELEC 2", "credits": 3, "category": "FREE", "plan": "PLAN 2: CO-OP/ABROAD"}
+      ]
+    },
+    {
+      "program_id": "dual_degree_2569",
+      "source_image": "หลักสูตรรวมไอโอที2ปริ-2569.jpg",
+      "title_th": "วศ.บ.วิศวกรรมระบบไอโอทีและสารสนเทศและฟิสิกส์อุตสาหกรรม (สองปริญญา) (สำหรับรหัส 67-6805xxxx)",
+      "total_credits": 165,
+      "plans": ["PLAN 1: PROJECT", "PLAN 2: CO-OP/ABROAD"],
+      "credits_per_semester_printed": {"1/1": 26, "1/2": 24, "2/1": 23, "2/2": 24, "3/1": 24, "3/2": 24},
+      "confidence": "ปานกลาง — อ่านชื่อและรหัสได้ครบ แต่ผลบวกหน่วยกิตบางเทอมไม่ตรงกับเลขที่พิมพ์ไว้ท้ายคอลัมน์",
+      "needs_human_check": [
+        "เทอม 1/1 บวกได้ 28 แต่ท้ายคอลัมน์พิมพ์ว่า 26 credit — ต่างกัน 2 หน่วยกิต",
+        "เทอม 2/2 บวกได้ 27 แต่พิมพ์ว่า 24 credit — ต่างกัน 3 หน่วยกิต",
+        "เทอม 3/1 บวกได้ 26 แต่พิมพ์ว่า 24 credit — ต่างกัน 2 หน่วยกิต",
+        "เทอม 3/2 บวกได้ 20 แต่พิมพ์ว่า 24 credit — ต่างกัน 4 หน่วยกิต",
+        "สมมติฐาน: รหัสที่มีดอกจัน (90642118* กับ 90642036*) อาจไม่ถูกนับในหน่วยกิตรวม แต่ทดสอบกับเทอม 1/2 แล้วไม่ลงตัว",
+        "BIOLOGY LAB 05206501 อ่านได้ (3) ซึ่งผิดปกติสำหรับวิชาแลป — ยืนยันแล้วที่ซูม 6 เท่าว่าพิมพ์ (3) จริง",
+        "CHEM LAB 05106042 อ่านได้ (3) เช่นกัน"
+      ],
+      "note": "ยังไม่บันทึกรายวิชาละเอียดเป็นแหล่งอ้างอิงหลัก จนกว่าจะมีคนตรวจข้อขัดแย้งข้างต้น — ใช้ผลจาก extracted_tier2.json ไปก่อน"
+    },
+    {
+      "program_id": "cs_iot_cont_2569",
+      "source_image": "คอมและไอโอทีต่อเนื่อง-2569.jpg",
+      "title_th": "วศ.บ.วิศวกรรมคอมพิวเตอร์และไอโอที (ต่อเนื่อง) ปรับปรุง 2569",
+      "total_credits": null,
+      "plans": [],
+      "confidence": "ยังไม่ได้อ่านละเอียด",
+      "note": "ภาพต้นฉบับเล็กที่สุด (630x455) ต้องขยายมากกว่าภาพอื่น และไม่มีเลขหน่วยกิตรวมพิมพ์ไว้ให้ใช้ตรวจสอบ"
+    }
+  ]
+}

@@ -1,0 +1,411 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NongAuanIoT · IoTE KMITL</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@300;400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root{
+  --navy:#0a0f1e; --navy-mid:#0d1630; --navy-card:#111827; --navy-light:#1a2540;
+  --navy-border:#1e3058; --orange:#f97316; --orange-dim:#ea580c;
+  --orange-glow:rgba(249,115,22,.18); --orange-pale:rgba(249,115,22,.08);
+  --teal:#0ea5e9; --white:#f0f4ff; --grey:#8896b3; --grey-dim:#4a5568;
+  --bubble-bot:#0d1e3d; --bubble-user:#1a3a6e;
+  --font-main:'IBM Plex Sans Thai',sans-serif; --font-mono:'IBM Plex Mono',monospace;
+  --radius:16px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--navy);color:var(--white);font-family:var(--font-main);
+  font-size:15px;line-height:1.75;height:100vh;overflow:hidden}
+
+/* วงแหวนพื้นหลัง */
+.bg{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:0}
+.ring{position:absolute;border-radius:50%;border:1px solid var(--navy-border);opacity:.5}
+.ring-1{width:620px;height:620px;top:-220px;right:-180px}
+.ring-2{width:420px;height:420px;top:-120px;right:-80px;border-color:var(--orange-glow)}
+.ring-3{width:760px;height:760px;bottom:-380px;left:-260px}
+.ring-4{width:340px;height:340px;bottom:-120px;left:-60px;border-color:var(--orange-glow)}
+.ring-5{width:200px;height:200px;top:44%;left:32%;border-color:rgba(14,165,233,.15)}
+
+.layout{position:relative;z-index:1;display:grid;grid-template-columns:300px 1fr;
+  height:100vh;gap:18px;padding:18px}
+
+/* ── แผงซ้าย ── */
+.panel-left{background:var(--navy-card);border:1px solid var(--navy-border);
+  border-radius:var(--radius);padding:22px;display:flex;flex-direction:column;gap:22px;overflow-y:auto}
+.brand-logo-wrap{display:flex;gap:13px;align-items:center}
+.brand-logo{width:56px;height:56px;border-radius:14px;background:var(--navy-light);
+  display:grid;place-items:center;flex:none;border:1px solid var(--navy-border)}
+.brand-title h1{font-size:18px;font-weight:700;letter-spacing:-.01em}
+.brand-title p{font-size:11.5px;color:var(--grey);line-height:1.4}
+.info-card{background:var(--navy-mid);border:1px solid var(--navy-border);
+  border-radius:12px;padding:15px}
+.info-card-title{font-size:12.5px;font-weight:600;color:var(--orange);margin-bottom:7px}
+.info-card p{font-size:12.5px;color:var(--grey);line-height:1.65}
+.quick-chips-label{font-size:11px;letter-spacing:.1em;text-transform:uppercase;
+  color:var(--grey-dim);margin-bottom:10px;font-family:var(--font-mono)}
+.quick-chips{display:flex;flex-direction:column;gap:8px}
+.quick-chip{background:var(--navy-mid);border:1px solid var(--navy-border);color:var(--white);
+  font-family:inherit;font-size:12.5px;text-align:left;padding:10px 13px;border-radius:10px;
+  cursor:pointer;transition:.16s;line-height:1.45}
+.quick-chip:hover{border-color:var(--orange);background:var(--orange-pale)}
+.status-dot{width:8px;height:8px;border-radius:50%;background:#22c55e;display:inline-block;
+  margin-right:8px;box-shadow:0 0 0 3px rgba(34,197,94,.16)}
+.status-text{font-size:12px;color:var(--grey)}
+.foot{margin-top:auto;display:flex;align-items:center;flex-wrap:wrap;gap:4px}
+
+/* ── แผงแชต ── */
+.chat-panel{background:var(--navy-card);border:1px solid var(--navy-border);
+  border-radius:var(--radius);display:flex;flex-direction:column;overflow:hidden}
+.chat-header{display:flex;align-items:center;gap:12px;padding:15px 20px;
+  border-bottom:1px solid var(--navy-border);background:var(--navy-mid)}
+.header-avatar{width:42px;height:42px;border-radius:11px;background:var(--navy-light);
+  display:grid;place-items:center;flex:none;border:1px solid var(--navy-border)}
+.header-info h2{font-size:15px;font-weight:600}
+.header-info p{font-size:11.5px;color:var(--grey)}
+.header-online{margin-left:auto;font-size:11.5px;color:var(--grey);display:flex;align-items:center}
+.hdr-btn{background:none;border:1px solid var(--navy-border);color:var(--grey);
+  font:inherit;font-size:12px;padding:5px 11px;border-radius:8px;cursor:pointer;margin-left:12px}
+.hdr-btn:hover{border-color:var(--orange);color:var(--white)}
+
+.chat-messages{flex:1;overflow-y:auto;padding:22px 20px;display:flex;flex-direction:column;gap:16px}
+.msg-row{display:flex;gap:11px;align-items:flex-start;max-width:860px}
+.msg-row.user{flex-direction:row-reverse;margin-left:auto}
+.msg-avatar{width:32px;height:32px;border-radius:9px;background:var(--navy-light);
+  display:grid;place-items:center;flex:none;border:1px solid var(--navy-border);
+  font-size:12px;color:var(--grey);font-weight:600}
+.msg-bubble{background:var(--bubble-bot);border:1px solid var(--navy-border);
+  padding:13px 17px;border-radius:14px;overflow-wrap:anywhere}
+.msg-row.user .msg-bubble{background:var(--bubble-user);border-color:#26467e}
+.msg-bubble p{margin-bottom:8px} .msg-bubble p:last-child{margin-bottom:0}
+.msg-bubble ul{margin:6px 0 6px 20px} .msg-bubble li{margin:3px 0}
+.msg-bubble strong{color:#fff;font-weight:600}
+.msg-bubble code{font-family:var(--font-mono);font-size:.88em;background:var(--navy);
+  padding:1px 6px;border-radius:4px;color:var(--orange)}
+.msg-bubble table{border-collapse:collapse;width:100%;font-size:13px;margin:9px 0;
+  display:block;overflow-x:auto}
+.msg-bubble th,.msg-bubble td{border:1px solid var(--navy-border);padding:6px 11px;text-align:left}
+.msg-bubble th{background:var(--navy-mid);color:var(--orange);font-weight:600;white-space:nowrap}
+.msg-time{font-size:10.5px;color:var(--grey-dim);margin-top:5px;font-family:var(--font-mono)}
+.msg-row.user .msg-time{text-align:right}
+
+.imgs{display:flex;gap:10px;flex-wrap:wrap;margin-top:11px}
+.imgs figure{margin:0;max-width:100%}
+.imgs img{max-width:100%;max-height:300px;border-radius:10px;border:1px solid var(--navy-border);display:block}
+.imgs figcaption{font-size:11px;color:var(--grey);margin-top:5px}
+
+.meta{margin-top:11px;padding-top:9px;border-top:1px solid var(--navy-border);
+  display:flex;flex-wrap:wrap;gap:6px 11px;align-items:center;font-size:11.5px;color:var(--grey)}
+.tag{font-family:var(--font-mono);font-size:10px;letter-spacing:.06em;padding:2px 8px;
+  border-radius:99px;border:1px solid currentColor}
+.r-SQL{color:var(--teal)} .r-VECTOR{color:var(--orange)} .r-MULTI{color:#c084fc}
+.r-NO_RETRIEVAL{color:var(--grey-dim)} .r-LIVE_WEB{color:#f87171}
+.srcs{margin-top:7px;font-size:11.5px;color:var(--grey-dim);line-height:1.6}
+.srcs a{color:var(--teal)}
+.srcs div{overflow-wrap:anywhere}
+.status-line{font-size:12px;color:var(--grey);font-style:italic}
+
+.quick-bar{display:flex;gap:8px;padding:11px 20px;border-top:1px solid var(--navy-border);
+  overflow-x:auto;background:var(--navy-mid)}
+.qbtn{background:var(--navy-card);border:1px solid var(--navy-border);color:var(--grey);
+  font:inherit;font-size:12px;padding:6px 13px;border-radius:99px;cursor:pointer;white-space:nowrap}
+.qbtn:hover{border-color:var(--orange);color:var(--white)}
+
+.chat-input-wrap{padding:14px 20px 18px;border-top:1px solid var(--navy-border)}
+.input-row{display:flex;gap:10px;align-items:flex-end}
+.input-box{flex:1;background:var(--navy-mid);border:1px solid var(--navy-border);
+  color:var(--white);font-family:inherit;font-size:14.5px;padding:12px 16px;border-radius:13px;
+  resize:none;max-height:140px;line-height:1.6}
+.input-box:focus{outline:none;border-color:var(--orange);box-shadow:0 0 0 3px var(--orange-pale)}
+.input-box::placeholder{color:var(--grey-dim)}
+.send-btn,.stop-btn{width:46px;height:46px;border:none;border-radius:13px;cursor:pointer;
+  display:grid;place-items:center;flex:none}
+.send-btn{background:var(--orange)} .send-btn:hover{background:var(--orange-dim)}
+.send-btn svg,.stop-btn svg{width:20px;height:20px}
+.stop-btn{background:#dc2626;display:none} .stop-btn:hover{background:#b91c1c}
+body.loading .send-btn{display:none} body.loading .stop-btn{display:grid}
+
+.dots span{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--orange);
+  margin-right:4px;animation:blink 1.2s infinite}
+.dots span:nth-child(2){animation-delay:.2s} .dots span:nth-child(3){animation-delay:.4s}
+@keyframes blink{0%,60%,100%{opacity:.25}30%{opacity:1}}
+.cursor{display:inline-block;width:7px;height:15px;background:var(--orange);
+  vertical-align:-2px;margin-left:2px;animation:blink 1s step-end infinite}
+
+@media (max-width:900px){
+  .layout{grid-template-columns:1fr;padding:10px;gap:10px}
+  .panel-left{display:none}
+}
+@media (prefers-reduced-motion:reduce){.dots span,.cursor{animation:none;opacity:.6}}
+</style>
+</head>
+<body>
+<div class="bg">
+  <div class="ring ring-1"></div><div class="ring ring-2"></div><div class="ring ring-3"></div>
+  <div class="ring ring-4"></div><div class="ring ring-5"></div>
+</div>
+
+<div class="layout">
+  <aside class="panel-left">
+    <div class="brand-logo-wrap">
+      <div class="brand-logo"><img src="/static/mascot.png" alt="IoTE" style="width:46px;height:46px;object-fit:contain"></div>
+      <div class="brand-title">
+        <h1>NongAuanIoT</h1>
+        <p>KMITL IoT &amp; Information Engineering</p>
+      </div>
+    </div>
+
+    <div class="info-card">
+      <div class="info-card-title">เกี่ยวกับ NongAuanIoT</div>
+      <p>ผมคือ AI ประจำภาควิชา IoTE KMITL ตอบเรื่องหลักสูตร รายวิชา การรับสมัคร และข้อมูลอาจารย์
+         โดยอ้างอิงจากเอกสารหลักสูตรและเว็บภาควิชาจริงครับ</p>
+    </div>
+
+    <div>
+      <div class="quick-chips-label">คำถามที่พบบ่อย</div>
+      <div class="quick-chips" id="chips"></div>
+    </div>
+
+    <div class="foot">
+      <span class="status-dot"></span>
+      <span class="status-text" id="healthText">กำลังเชื่อมต่อ…</span>
+    </div>
+  </aside>
+
+  <section class="chat-panel">
+    <div class="chat-header">
+      <div class="header-avatar"><img src="/static/mascot.png" alt="bot" style="width:32px;height:32px;object-fit:contain"></div>
+      <div class="header-info">
+        <h2>NongAuanIoT — IoTE AI</h2>
+        <p>วิศวกรรมระบบไอโอทีและสารสนเทศ · สจล.</p>
+      </div>
+      <div class="header-online"><span class="status-dot"></span> Online</div>
+      <button class="hdr-btn" id="resetBtn">เริ่มใหม่</button>
+    </div>
+
+    <div class="chat-messages" id="chatMessages"></div>
+
+    <div class="quick-bar" id="quickBar"></div>
+
+    <div class="chat-input-wrap">
+      <div class="input-row">
+        <textarea id="userInput" class="input-box" rows="1"
+          placeholder="พิมพ์คำถามของคุณที่นี่..."></textarea>
+        <button class="send-btn" id="sendBtn" title="ส่ง">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2"
+               stroke-linecap="round" stroke-linejoin="round">
+            <line x1="22" y1="2" x2="11" y2="13"></line>
+            <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+          </svg>
+        </button>
+        <button class="stop-btn" id="stopBtn" title="หยุด">
+          <svg viewBox="0 0 24 24" fill="#fff"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
+        </button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+const box = document.getElementById('chatMessages');
+const input = document.getElementById('userInput');
+const sendBtn = document.getElementById('sendBtn');
+const stopBtn = document.getElementById('stopBtn');
+let sessionId = localStorage.getItem('iote_sid') || null;
+let controller = null;
+
+const CHIPS = [
+  ['📚', 'เทอม 1/1 หลักสูตร 2569 เรียนอะไรบ้าง'],
+  ['🔎', '01236611 คือวิชาอะไร'],
+  ['💼', 'จบไปทำงานอะไรได้บ้าง'],
+  ['🎓', 'หลักสูตรควบ 2 ปริญญาต่างจากปกติยังไง'],
+  ['🗺️', 'อยากดูแผนการเรียนตลอด 4 ปี'],
+  ['📧', 'อีเมลอาจารย์ปิติเขต'],
+];
+const QUICK = ['หลักสูตร 2569 กี่หน่วยกิต', 'TCAS ปีนี้รับรอบไหน',
+               'ภาควิชาอยู่ที่ไหน', 'ป.โท ต้องทำวิทยานิพนธ์ไหม'];
+
+CHIPS.forEach(([ic, q]) => {
+  const b = document.createElement('button');
+  b.className = 'quick-chip'; b.textContent = `${ic}  ${q}`;
+  b.onclick = () => ask(q);
+  document.getElementById('chips').appendChild(b);
+});
+QUICK.forEach(q => {
+  const b = document.createElement('button');
+  b.className = 'qbtn'; b.textContent = q;
+  b.onclick = () => ask(q);
+  document.getElementById('quickBar').appendChild(b);
+});
+
+function esc(s){ return (s||'').replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])); }
+function inline(s){
+  return s.replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>').replace(/`(.+?)`/g,'<code>$1</code>');
+}
+// แปลง Markdown เท่าที่บอตใช้จริง — ตาราง หัวข้อ ตัวหนา รายการ
+function md(src){
+  const lines = esc(src).split('\n');
+  let out = '', i = 0;
+  while (i < lines.length){
+    if (/^\s*\|/.test(lines[i]) && /^\s*\|[\s:|-]+\|\s*$/.test(lines[i+1]||'')){
+      const head = lines[i].trim().replace(/^\||\|$/g,'').split('|').map(s=>s.trim());
+      i += 2; let rows = '';
+      while (i < lines.length && /^\s*\|/.test(lines[i])){
+        const c = lines[i].trim().replace(/^\||\|$/g,'').split('|').map(s=>s.trim());
+        rows += '<tr>' + c.map(x=>`<td>${inline(x)}</td>`).join('') + '</tr>'; i++;
+      }
+      out += `<table><thead><tr>${head.map(h=>`<th>${inline(h)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>`;
+      continue;
+    }
+    if (/^\s*[-*]\s+/.test(lines[i])){
+      let items = '';
+      while (i < lines.length && /^\s*[-*]\s+/.test(lines[i])){
+        items += `<li>${inline(lines[i].replace(/^\s*[-*]\s+/,''))}</li>`; i++;
+      }
+      out += `<ul>${items}</ul>`; continue;
+    }
+    if (/^#{1,4}\s/.test(lines[i])){
+      out += `<p><strong>${inline(lines[i].replace(/^#{1,4}\s/,''))}</strong></p>`; i++; continue;
+    }
+    if (lines[i].trim()) out += `<p>${inline(lines[i])}</p>`;
+    i++;
+  }
+  return out;
+}
+const now = () => new Date().toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'});
+
+function addRow(role){
+  const row = document.createElement('div');
+  row.className = 'msg-row ' + role;
+  const avatar = role === 'bot'
+    ? '<img src="/static/mascot.png" alt="bot" style="width:24px;height:24px;object-fit:contain">'
+    : 'คุณ';
+  row.innerHTML = `<div class="msg-avatar">${avatar}</div>
+    <div style="min-width:0"><div class="msg-bubble"></div><div class="msg-time">${now()}</div></div>`;
+  box.appendChild(row);
+  box.scrollTop = box.scrollHeight;
+  return row.querySelector('.msg-bubble');
+}
+
+async function ask(text){
+  if (!text || controller) return;
+  addRow('user').textContent = text;
+  const bubble = addRow('bot');
+  bubble.innerHTML = '<span class="dots"><span></span><span></span><span></span></span>';
+  document.body.classList.add('loading');
+  controller = new AbortController();
+
+  let answer = '', meta = null, finished = null, gotFirst = false;
+
+  const render = (withCursor) => {
+    let html = md(answer) + (withCursor ? '<span class="cursor"></span>' : '');
+    if (finished){
+      const imgs = finished.images || [];
+      if (imgs.length){
+        html += '<div class="imgs">' + imgs.map(im =>
+          `<figure><img src="${im.url}" alt="${esc(im.caption)}" loading="lazy">
+           <figcaption>${esc(im.caption)}</figcaption></figure>`).join('') + '</div>';
+      }
+      const t = finished.timing || {};
+      const total = Object.values(t).reduce((a,x)=>a+x,0);
+      html += `<div class="meta"><span class="tag r-${meta?.route||''}">${meta?.route||''}</span>`
+            + `<span>${total.toFixed(1)} วินาที</span>`
+            + ((meta?.program_filter||[]).length ? `<span>${meta.program_filter.join(', ')}</span>` : '')
+            + ((meta?.state_filled||[]).length ? `<span>จำจากบทสนทนา: ${esc(meta.state_filled.join(', '))}</span>` : '')
+            + '</div>';
+      const s = finished.sources || [];
+      if (s.length){
+        html += '<div class="srcs">แหล่งอ้างอิง:' + s.slice(0,4).map(x =>
+          (x.where||'').startsWith('http')
+            ? `<div>· <a href="${x.where}" target="_blank" rel="noopener">${esc(x.where.slice(0,74))}…</a></div>`
+            : `<div>· ${esc(x.where)}${x.verified ? ' ✓' : ''}</div>`).join('') + '</div>';
+      }
+    }
+    bubble.innerHTML = html;
+    box.scrollTop = box.scrollHeight;
+  };
+
+  try{
+    const res = await fetch('/api/ask/stream', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({message:text, session_id:sessionId}),
+      signal: controller.signal,
+    });
+    if (!res.ok) throw new Error('เซิร์ฟเวอร์ตอบ ' + res.status);
+
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let buf = '';
+    while (true){
+      const {done, value} = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, {stream:true});
+      const parts = buf.split('\n\n');
+      buf = parts.pop();
+      for (const p of parts){
+        const line = p.replace(/^data:\s*/, '').trim();
+        if (!line) continue;
+        let ev; try { ev = JSON.parse(line); } catch(e){ continue; }
+
+        if (ev.type === 'session'){ sessionId = ev.session_id;
+          try{ localStorage.setItem('iote_sid', sessionId); }catch(e){} }
+        else if (ev.type === 'meta'){ meta = ev; }
+        else if (ev.type === 'status' && !gotFirst){
+          bubble.innerHTML = `<div class="status-line">${esc(ev.text)}</div>`;
+        }
+        else if (ev.type === 'delta'){
+          if (!gotFirst){ gotFirst = true; bubble.innerHTML = ''; }
+          answer += ev.text; render(true);
+        }
+        else if (ev.type === 'done'){ finished = ev; render(false); }
+        else if (ev.type === 'error'){ answer += '\n\n(' + ev.text + ')'; render(false); }
+      }
+    }
+    render(false);
+  } catch(err){
+    if (err.name === 'AbortError'){ answer += '\n\n_(หยุดโดยผู้ใช้)_'; render(false); }
+    else bubble.innerHTML = `<p>ขออภัยครับ เกิดข้อผิดพลาด: ${esc(err.message)}</p>`;
+  } finally {
+    controller = null;
+    document.body.classList.remove('loading');
+    input.focus();
+  }
+}
+
+sendBtn.onclick = () => { const t = input.value.trim(); if (t){ input.value=''; input.style.height='auto'; ask(t); } };
+stopBtn.onclick = () => controller && controller.abort();
+input.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); sendBtn.click(); }
+});
+input.addEventListener('input', () => {
+  input.style.height = 'auto';
+  input.style.height = Math.min(input.scrollHeight, 140) + 'px';
+});
+document.getElementById('resetBtn').onclick = async () => {
+  if (sessionId) await fetch('/api/reset', {method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({message:'x', session_id:sessionId})});
+  sessionId = null;
+  try{ localStorage.removeItem('iote_sid'); }catch(e){}
+  box.innerHTML = ''; greet();
+};
+
+function greet(){
+  addRow('bot').innerHTML = md(
+    'สวัสดีครับ ผม **NongAuanIoT** ผู้ช่วย AI ประจำภาควิชา IoTE KMITL 👋\n' +
+    'ถามเรื่องหลักสูตร รายวิชา หน่วยกิต การรับสมัคร หรืออาจารย์ได้เลยครับ\n' +
+    'ทุกคำตอบมีแหล่งอ้างอิงกำกับ ถ้าไม่มีข้อมูลผมจะบอกตรง ๆ ไม่เดาให้ครับ');
+}
+greet(); input.focus();
+
+fetch('/api/health').then(r=>r.json()).then(d=>{
+  const c = d.counts || {};
+  document.getElementById('healthText').textContent =
+    `พร้อมใช้งาน · ${c.courses||0} วิชา · ${c.people||0} อาจารย์`;
+}).catch(()=>{ document.getElementById('healthText').textContent = 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้'; });
+</script>
+</body>
+</html>

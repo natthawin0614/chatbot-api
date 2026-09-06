@@ -1,0 +1,44 @@
+# ── ความลับ ห้ามหลุดขึ้น git เด็ดขาด ──
+.env
+.env.*
+!.env.example
+*.key
+
+# ── Python ──
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+
+# ── โปรเจกต์เก่า มี .git ของตัวเอง ไม่เอาเข้ามาปนใน repo นี้ ──
+jod_chatbot_old/
+
+# ── ของที่สร้างใหม่ได้เร็วและไม่เสียเงิน ──
+# (git ไม่รองรับคอมเมนต์ท้ายบรรทัด ต้องแยกบรรทัดเท่านั้น)
+# iote.db      สร้างใหม่ด้วย  python -m pipeline.index.build_db   (~5 วินาที)
+# chunks.json  สร้างใหม่ด้วย  python -m pipeline.index.chunker    (~5 วินาที)
+# embeddings   สร้างใหม่ด้วย  python -m pipeline.index.embed      (~6 นาที)
+store/iote.db
+store/iote.db-*
+store/chunks.json
+store/embeddings.npz
+store/*.tmp
+
+# ── log รันแล้วได้ใหม่ ไม่ต้องเก็บ ──
+reports/*.log
+
+# ── ที่ตั้งใจ commit ขึ้น git (อย่าเผลอ ignore) ──
+# store/extracted_tier2.json          ← ผล OCR ที่เสียเงินไปแล้ว รุ่นน้องจะได้ไม่ต้องจ่ายซ้ำ
+# store/extracted_tier01.json         ← ผลสกัดจาก text layer
+# store/curriculum_verified.json      ← คำอ่านภาพที่ตรวจสอบด้วยมือแล้ว
+# store/web_pages.json                ← ข้อมูลเว็บ ไม่ต้องไปกวนเซิร์ฟเวอร์ภาควิชาซ้ำ
+# store/courses.json people.json programs.json
+# reports/*.json                      ← ผลวัดผลที่ใช้เขียนรายงาน
+# data source/                        ← ข้อมูลดิบ ต้องมีถึงจะรันท่อใหม่ได้
+
+# ── ระบบปฏิบัติการ / เครื่องมือ ──
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

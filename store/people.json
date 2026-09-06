@@ -1,0 +1,1082 @@
+{
+  "count": 49,
+  "people": [
+    {
+      "name_th": "ดร.สุวิไล พุ่มโพธิ์",
+      "name_en": "Dr.Suwilai Phumpho",
+      "title": "อาจารย์ประจำหลักสูตร",
+      "email": "suwilai.ph@kmitl.ac.th",
+      "education": [],
+      "expertise": [
+        "immittance function simulators"
+      ],
+      "research": [],
+      "id": "p001",
+      "dept": "engineering",
+      "photo": "data source/อาจาร์/อาจาร์engineering/ดร.สุวิไล พุ่มโพธิ์.jpg"
+    },
+    {
+      "name_th": "ดร.ยงยุทธ แก้วจำรัส",
+      "name_en": "Dr. Yongyut Kaewjumras",
+      "title": "อาจารย์ประจำภาควิชา",
+      "email": "yongyut.ka@kmitl.ac.th",
+      "education": [],
+      "expertise": [],
+      "research": [],
+      "id": "p002",
+      "dept": null,
+      "photo": null
+    },
+    {
+      "name_th": "ดร.เฉลิมพล รุจรดาวงศ์",
+      "name_en": "Dr. Chalermpol Rudradawong",
+      "title": "อาจารย์ประจำภาควิชา",
+      "email": "chalermpol.ru@kmitl.ac.th",
+      "education": [],
+      "expertise": [],
+      "research": [],
+      "id": "p003",
+      "dept": null,
+      "photo": null
+    },
+    {
+      "name_th": "ดร.พิชชานันท์ ธีเศรษฐ์โศภน",
+      "name_en": "Dr. Pichanan Teesetsopon",
+      "title": "อาจารย์ประจำภาควิชา",
+      "email": "pichanan.te@kmitl.ac.th",
+      "education": [
+        "วท.บ. ฟิสิกส์, มหาวิทยาลัยเกษตรศาสตร์",
+        "วท.ม. ฟิสิกส์เชิงเคมี, มหาวิทยาลัยมหิดล",
+        "Ph.D. Energy, สถาบันเทคโนโลยีแห่งเอเซีย"
+      ],
+      "expertise": [],
+      "research": [],
+      "id": "p004",
+      "dept": "science",
+      "photo": "data source/อาจาร์/อาจาร์science/ดร.พิชชานันท์ ธีเศรษฐ์โศภน.webp"
+    },
+    {
+      "name_th": "ผศ.ดร.ศ.ทิพวรรณ คล้ายบุญมี",
+      "name_en": "Asst. Prof. Dr. S.Tipawan Khlayboonme",
+      "title": "อาจารย์ประจำภาควิชา",
+      "email": "s.tipawan.kh@kmitl.ac.th",
+      "education": [
+        "วท.บ. ฟิสิกส์ประยุกต์, สถาบันเทคโนโลยีพระจอมเกล้าเจ้าคุณทหารลาดกระบัง",
+        "วท.ม. ฟิสิกส์ประยุกต์, สถาบันเทคโนโลยีพระจอมเกล้าเจ้าคุณทหารลาดกระบัง",
+        "ปร.ด. ฟิสิกส์ประยุกต์, สถาบันเทคโนโลยีพระจอมเกล้าเจ้าคุณทหารลาดกระบัง"
+      ],
+      "expertise": [],
+      "research": [],
+      "id": "p005",
+      "dept": "science",
+      "photo": "data source/อาจาร์/อาจาร์science/ผศ.ดร.ศ.ทิพวรรณ คล้ายบุญมี.webp"
+    },
+    {
+      "name_th": "ผศ.ไพศาล สิทธิโยภาสกุล",
+      "name_en": "Asst.Prof.Paisan Sithiyopasakul",
+      "title": "อาจารย์ประจําหลักสูตร",
+      "email": "paisan-si@kmitl.ac.th",
+      "education": [
+        "อส.บ. (เทคโนโลยีคอมพิวเตอร์อุตสาหกรรม) สถาบันเทคโนโลยีพระจอมเกล้าเจ้าคุณทหารลาดกระบัง",
+        "วศ.ม. (วิศวกรรมไฟฟ้า) สถาบันเทคโนโลยีพระจอมเกล้าเจ้าคุณทหารลาดกระบัง"
+      ],
+      "expertise": [
+        "Wireless Communication",
+        "Microprocessor Applications",
+        "Digital Filter"
+      ],
+      "research": [
+        "การออกแบบและการประยุกต์ใช้งานของ",
+        "วงจรแอกทีฟดิสทริบิวท์อาซีไลน์ฟิลเตอร์",
+        "Performance Evaluation of Infrastructure",
+        "as a Service across",
+        "Cloud Service Providers"
+      ],
+      "id": "p006",
+      "dept": "engineering",
+      "photo": "data source/อาจาร์/อาจาร์engineering/ผศ.ไพศาล สิทธิโยภาสกุล.jpg"
+    },
+    {
+      "name_th": "ผศ.ดร.อรรถพล ป้อมสถิตย์",
+      "name_en": "Asst.Prof.Dr.Auttapon Pomsathit",
+      "title": "อาจารย์ประจําหลักสูตร",
+      "email": "auttapon.po@kmitl.ac.th",
+      "education": [
+        "B.Eng.(Electronics Engineering) King Mongkuts Institute of Technology Ladkrabang",
+        "M.Eng.(Information Engineering) King Mongkuts Institute of Technology Ladkrabang",
+        "D.Eng.(Electrical Engineering) King Mongkuts Institute of Technology Ladkrabang"
+      ],
+      "expertise": [
+        "Cyber Security",
+        "Internetworkind Design",
+        "Information Security"
+      ],
+      "research": [
+        "แนวทางการบริหารจัดการระบบสารสนเทศเพื่อการคุ้มครองข้อมูลส่วนบุคคลของหน่วยงานรัฐ",
+        "การวิเคราะห์ประสิทธิภาพการโจมตีระบบโทรศัพท์",
+        "ผ่านอินเทอร์เน็ตด้วยระบบตรวจจับการบุกรุก"
+      ],
+      "id": "p007",
+      "dept": "engineering",
+      "photo": "data source/อาจาร์/อาจาร์engineering/ผศ.ดร.อรรถพล ป้อมสถิตย์.jpg"
+    },
+    {
+      "name_th": "ผศ.ดร.นัชนัยน์ รุ่งเหมือนฟ้า",
+      "name_en": "Asst.Prof.Dr.Natchanai Roongmuanpha",
+      "title": "อาจารย์ประจำหลักสูตร",
+      "email": "natchanai.ro@kmitl.ac.th",
+      "education": [
+        "B.Eng.(Electronics Engineering) King Mongkuts Institute of Technology Ladkrabang",
+        "M.Eng.(Control Engineering) King Mongkuts Institute of Technology Ladkrabang",
+        "D.Eng.(Electrical Engineering) King Mongkuts Institute of Technology Ladkrabang"
+      ],
+      "expertise": [
+        "immittance function simulators",
+        "active analog filters",
+        "oscillator design",
+        "chaotic circuit realization"
+      ],
+      "research": [
+        "Design of Mixed-Mode Analog",
+        "PID Controller with CFOAs",
+        "Single VDGA-Based Mixed-Mode Electronically",
+        "Tunable First-Order Universal Filter"
+      ],
+      "id": "p008",
+      "dept": "engineering",
+      "photo": "data source/อาจาร์/อาจาร์engineering/ผศ.ดร.นัชนัยน์ รุ่งเหมือนฟ้า.jpg"
+    },
+    {
+      "name_th": "รศ.ดร.อาภาภรณ์ สกุลการะเวก",
+      "name_en": "Assoc.Prof.Dr.Aparporn Sakulkalavek",
+      "title": "อาจารย์ประจำภาควิชา",
+      "email": "aparporn.sa@kmitl.ac.th",
+      "education": [
+        "วิทยาศาสตรดุษฎีบัณฑิต/ฟิสิกส์ จุฬาลงกรณ์มหาวิทยาลัย"
+      ],
+      "expertise": [
+        "THIN FILM",
+        "THERMOELECTRIC MATERIAL",
+        "THERMAL PROPERTY",
+        "MATERIAL SCIENCE",
+        "MATERIAL CHARACTERIZATION"
+      ],
+      "research": [
+        "Stability, thermodynamic, electronic,",
+        "and thermoelectric properties of",
+        "triclinic Cu 2 Se structure",
+        "Thermodynamic and dynamic stability of",
+        "NaLiC4: Exploring superconductivity in",
+        "a layered hexagonal compound through",
+        "first-principles calculations"
+      ],
+      "id": "p009",
+      "dept": "science",
+      "photo": "data source/อาจาร์/อาจาร์science/รศ.ดร.อาภาภรณ์ สกุลการะเวก.webp"
+    },
+    {
+      "name_th": "รศ.ดร.กฤษกร โล้เจริญรัตน์",
+      "name_en": "Assoc.Prof.Dr.Kitsakorn Locharoenrat",
+      "title": "อาจารย์ประจำภาควิชา",
+      "email": "kitsakorn.lo@kmitl.ac.th",
+      "education": [
+        "Ph.D./ Physical Materials Science , Japan Advanced Institute of Science",
+        "and Technology, 2550, Japan",
+        "Ph.D./ Physical Materials Science , Japan Advanced Institute of Science and Technology, 2550, Japan"
+      ],
+      "expertise": [
+        "CANCER",
+        "PLASMONIC",
+        "NANOPARTICLES"
+      ],
+      "research": [
+        "Evaluation of a docetaxel-cisplatin-",
+        "fluorouracil-Au complex in",
+        "human oral carcinoma cell line",
+        "Use of Ag-Au-ICG to increase",
+        "fluorescence image of human",
+        "hepatocellular carcinoma cell lines",
+        "หุ่นยนต์เลียนแบบพฤติกรรมนำทางของมด"
+      ],
+      "id": "p010",
+      "dept": "science",
+      "photo": "data source/อาจาร์/อาจาร์science/รศ.ดร.กฤษกร โล้เจริญรัตน์.webp"
+    },
+    {
+      "name_th": "รศ.ดร.ภัทรียา ดำรงศักดิ์",
+      "name_en": "Assoc.Prof.Dr.Pattareeya Damrongsak",
+      "title": "หัวหน้าภาควิชาฟิสิกส์",
+      "email": "pattareeya.da@kmitl.ac.th",
+      "education": [
+        "Doctor of Philosophy/Engineering Materials University of Southampton อังกฤษ"
+      ],
+      "expertise": [
+        "OPTICAL SPECTROSCOPY",
+        "SILICON PHOTOVOLTAICS",
+        "FLUORESCENT CONCENTRATORS",
+        "THIN FILM LUMINESCENCE",
+        "FLUORESCENCE SPECTROSCOPY"
+      ],
+      "research": [
+        "Implementation of a Measurement System",
+        "for Inspection of Magnetic Force Microscopy Probes",
+        "Optical performance of fluorescent",
+        "collectors integrated with microlens arrays",
+        "หุ่นยนต์เลียนแบบพฤติกรรมนำทางของมด"
+      ],
+      "id": "p011",
+      "dept": "science",
+      "photo": "data source/อาจาร์/อาจาร์science/รศ.ดร.ภัทรียา ดำรงศักดิ์.webp"
+    },
+    {
+      "name_th": "นางพิมพร อ่อนละออ",
+      "name_en": "Mrs.Pimporn Onlaor",
+      "title": "นักวิทยาศาสตร์",
+      "email": "pimporn.be@kmitl.ac.th",
+      "education": [],
+      "expertise": [],
+      "research": [],
+      "id": "p012",
+      "dept": "science",
+      "photo": "data source/อาจาร์/อาจาร์science/นางพิมพร อ่อนละออ.webp"
+    },
+    {
+      "name_th": "น.ส.นลิตา สว่างจิตต์",
+      "name_en": "Miss Nalita Sawangjit",
+      "title": "นักวิทยาศาสตร์",
+      "email": "nalita.sa@kmitl.ac.th",
+      "education": [],
+      "expertise": [],
+      "research": [],
+      "id": "p013",
+      "dept": "science",
+      "photo": "data source/อาจาร์/อาจาร์science/น.ส.นลิตา สว่างจิตต์.webp"
+    },
+    {
+      "name_th": "นายชวนนท์ มะโน",
+      "name_en": "Mr.Chawanon Mano",
+      "title": "นักวิทยาศาสตร์",
+      "email": "chawanon.ma@kmitl.ac.th",
+      "education": [],
+      "expertise": [],
+      "research": [],
+      "id": "p014",
+      "dept": "science",
+      "photo": "data source/อาจาร์/อาจาร์science/นายชวนนท์ มะโน.webp"
+    },
+    {
+      "name_th": "นายวีระพันธ์ ทิพาพงศ์",
+      "name_en": "Mr.Weraphan Tipaphong",
+      "title": "นักวิทยาศาสตร์",
+      "email": "weraphan.ti@kmitl.ac.th",
+      "education": [],
+      "expertise": [],
+      "research": [],
+      "id": "p015",
+      "dept": "science",
+      "photo": "data source/อาจาร์/อาจาร์science/นายวีระพันธ์ ทิพาพงศ์.webp"
+    },
+    {
+      "name_th": "นางสาวสายสุดาวัลย์ สุทธิญาณ",
+      "name_en": "Saisudawan Suttiyan",
+      "title": "นักวิทยาศาสตร์",
+      "email": "saisudawan1@hotmail.com",
+      "education": [],
+      "expertise": [],
+      "research": [],
+      "id": "p016",
+      "dept": "science",
+      "photo": "data source/อาจาร์/อาจาร์science/นางสาวสายสุดาวัลย์ สุทธิญาณ.webp"
+    },
+    {
+      "name_th": "นายสาโรจน์ ชูอำไพ",
+      "name_en": "Mr.Saorj Chooampai",
+      "title": "ผู้ปฏิบัติงานวิทยาศาสตร์",
+      "email": "saroj.ch@kmitl.ac.th",
+      "education": [],
+      "expertise": [],
+      "research": [],
+      "id": "p017",
+      "dept": "science",
+      "photo": "data source/อาจาร์/อาจาร์science/นายสาโรจน์ ชูอำไพ.webp"
+    },
+    {
+      "name_th": "นายจรินทร์ โพธิไชยะ",
+      "name_en": "Mr.Jarin Potichaiya",
+      "title": "ครูช่าง",
+      "email": "",
+      "education": [],
+      "expertise": [],
+      "research": [],
+      "id": "p018",
+      "dept": null,
+      "photo": null
+    },
+    {
+      "name_th": "น.ส.เกศณี เกตุนวม",
+      "name_en": "Miss Kesanee Ketnuam",
+      "title": "เจ้าหน้าบริหารงานทั่วไป เลขานุการ",
+      "email": "kesanee.ke@kmitl.ac.th",
+      "education": [],
+      "expertise": [],
+      "research": [],
+      "id": "p019",
+      "dept": "science",
+      "photo": "data source/อาจาร์/อาจาร์science/น.ส.เกศณี เกตุนวม.webp"
+    },
+    {
+      "name_th": "ดร.ลัญจกร ตันนุกิจ",
+      "name_en": "Dr.Lunchakurn Tannukij",
+      "title": "อาจารย์ประจำภาควิชา",
+      "email": "Lunchakurn.ta@kmitl.ac.th",
+      "education": [],
+      "expertise": [],
+      "research": [
+        "Thermodynamics and Phase Transition of",
+        "Spherically Symmetric Black Hole in de Sitter",
+        "Space from Renyi Statistics",
+        "Partially massless theory as",
+        "a quantum gravity candidate"
+      ],
+      "id": "p020",
+      "dept": "science",
+      "photo": "data source/อาจาร์/อาจาร์science/ดร.ลัญจกร ตันนุกิจ.webp"
+    },
+    {
+      "name_th": "ดร.ณัฏกฤษ สมดอก",
+      "name_en": "Dr.Nuttakrit Somdock",
+      "title": "อาจารย์ประจำภาควิชา",
+      "email": "nuttakrit.so@kmitl.ac.th",
+      "education": [],
+      "expertise": [],
+      "research": [
+        "Optimizing Waste Heat Conversion:",
+        "Integrating Phase-Change Material Heatsinks",
+        "and Wind Speed Dynamics to",
+        "Enhance Flexible Thermoelectric",
+        "Generator Efficiency",
+        "Enhancement of thermoelectric",
+        "properties in rapidly synthesized β-Cu2Se",
+        "using optimized Cu content",
+        "and microwave hybrid heating"
+      ],
+      "id": "p021",
+      "dept": "science",
+      "photo": "data source/อาจาร์/อาจาร์science/ดร.ณัฏกฤษ สมดอก.webp"
+    },
+    {
+      "name_th": "อ.ธรรมรัตน์ แต่งตั้ง",
+      "name_en": "Aj.Thammarat Taengtang",
+      "title": "อาจารย์ประจำภาควิชา",
+      "email": "thammarat.ta@kmitl.ac.th",
+      "education": [
+        "วศ.ม.วิศวกรรมไฟฟ้า สถาบันเทคโนโลยีพระจอมเกล้าเจ้าคุณทหารลาดกระบัง"
+      ],
+      "expertise": [
+        "IMAGE PROCESSING",
+        "DATA PROCESSING",
+        "NP-HARD PROBLEM",
+        "ARTIFICIAL INTELLIGENCE",
+        "OPTIMIZATION PROBLEM"
+      ],
+      "research": [
+        "A Fabrication of Galvanic Cell",
+        "from Pineapple Peel Residue",
+        "in Agricultural Industries",
+        "An Electricity Generator Model",
+        "by the Water Delivery System",
+        "of Sanitary Ware"
+      ],
+      "id": "p022",
+      "dept": "science",
+      "photo": "data source/อาจาร์/อาจาร์science/อ.ธรรมรัตน์ แต่งตั้ง.webp"
+    },
+    {
+      "name_th": "อ.สุรชาติ กมลดิลก",
+      "name_en": "Aj.Surachart Kamoldilok",
+      "title": "อาจารย์ประจำภาควิชา",
+      "email": "kamoldiloks@gmail.com",
+      "education": [
+        "ปริญญาโท/วท.ม.(สาขาฟิสิกส์ประยุกต์)",
+        "สถาบันเทคโนโลยีพระจอมเกล้าเจ้าคุณทหารลาดกระบัง"
+      ],
+      "expertise": [
+        "LASERS",
+        "OPTICAL INSTRUMENTS",
+        "PHOTONICS",
+        "FORENSIC SCIENCE",
+        "PHYSICS EDUCATION"
+      ],
+      "research": [
+        "Ultrawide-range refractive-index",
+        "sensor based on asymmetric",
+        "integrated Y-junction optical waveguide",
+        "Electronic nose ammonia gas",
+        "monitoring via IoT system",
+        "for Chlorella sp. Cultivation"
+      ],
+      "id": "p023",
+      "dept": "science",
+      "photo": "data source/อาจาร์/อาจาร์science/อ.สุรชาติ กมลดิลก.webp"
+    },
+    {
+      "name_th": "ดร.กีรยุทธ์ ศรีนวลจันทร์",
+      "name_en": "Dr.Keerayoot Srinuanjan",
+      "title": "อาจารย์ประจำภาควิชา",
+      "email": "keerayoot.sr@kmitl.ac.th",
+      "education": [
+        "วท.ม.(ฟิสิกส์ประยุกต์)/ฟิสิกส์ประยุกต์",
+        "สถาบันเทคโนโลยีพระจอมเกล้าเจ้าคุณทหารลาดกระบัง"
+      ],
+      "expertise": [],
+      "research": [
+        "Electronic nose ammonia gas",
+        "monitoring via IoT system",
+        "for Chlorella sp. Cultivation",
+        "Ultrawide-range refractive-index sensor",
+        "based on asymmetric integrated",
+        "Y-junction optical waveguide"
+      ],
+      "id": "p024",
+      "dept": "science",
+      "photo": "data source/อาจาร์/อาจาร์science/ดร.กีรยุทธ์ ศรีนวลจันทร์.webp"
+    },
+    {
+      "name_th": "ดร.ชินพรรธน์ รัตนศิรวิทย์",
+      "name_en": "Dr.Chinnapat Ruttanasirawit",
+      "title": "อาจารย์ประจำภาควิชา",
+      "email": "woraka.ne@kmitl.ac.th",
+      "education": [
+        "Ph.D. Physics North Carolina State University, USA"
+      ],
+      "expertise": [
+        "SURFACE PLASMONIC RESONANCE",
+        "NANOTECHNOLOGY",
+        "OPTICAL SENSOR",
+        "SMART FARMING",
+        "STEM EDUCATION"
+      ],
+      "research": [
+        "The Moina Gender Investigation",
+        "using In-Line Digital",
+        "Holographic Microscopy",
+        "Antitumor activities of",
+        "carboplatin-doxorubicin-ZnO complexes",
+        "in different human cancer cell lines",
+        "(breast, cervix uteri, colon, liver and oral)",
+        "under UV exposition"
+      ],
+      "id": "p025",
+      "dept": "science",
+      "photo": "data source/อาจาร์/อาจาร์science/ดร.ชินพรรธน์ รัตนศิรวิทย์.webp"
+    },
+    {
+      "name_th": "ดร.วิฑูรย์ ยินดีสุข",
+      "name_en": "Dr.Witoon Yindeesuk",
+      "title": "อาจารย์ประจำภาควิชา",
+      "email": "witoon.yi@kmitl.ac.th",
+      "education": [
+        "Doctor of Philosophy/Engineering Science,",
+        "The University of Electro-Communications, Japan"
+      ],
+      "expertise": [
+        "SOLAR CELLS",
+        "QUANTUM DOTS",
+        "SOLAR ENERGY",
+        "THIN FILMS",
+        "SILAR METHODS"
+      ],
+      "research": [
+        "Temperature Dependent",
+        "Photoluminescence of",
+        "ZnSe/Alq 3 Hybrid Heterostructure",
+        "Dry film holographic grating",
+        "based on computer-generated",
+        "mask lithography"
+      ],
+      "id": "p026",
+      "dept": "science",
+      "photo": "data source/อาจาร์/อาจาร์science/ดร.วิฑูรย์ ยินดีสุข.webp"
+    },
+    {
+      "name_th": "ผศ.สุรศักดิ์ พิพัฒน์ศาสตร์",
+      "name_en": "Asst.Prof.Surasak Pipatsart",
+      "title": "อาจารย์ประจำภาควิชา",
+      "email": "",
+      "education": [
+        "วท.ม.(ฟิสิกส์ประยุกต์) สถาบันเทคโนโลยีพระจอมเกล้าเจ้าคุณทหารลาดกระบัง"
+      ],
+      "expertise": [
+        "OPTICS",
+        "ENERGY"
+      ],
+      "research": [
+        "Molecular network using",
+        "molecular circuit for",
+        "drug delivery use",
+        "Geometrically distributed",
+        "one‐dimensional photonic crystals",
+        "for all angle optical filters"
+      ],
+      "id": "p027",
+      "dept": "science",
+      "photo": "data source/อาจาร์/อาจาร์science/ผศ.สุรศักดิ์ พิพัฒน์ศาสตร์.webp"
+    },
+    {
+      "name_th": "ผศ.ธนภรณ์ ลีลาวัฒนานนท์",
+      "name_en": "Asst.Prof.Thanaporn Leelawattananon",
+      "title": "อาจารย์ประจำภาควิชา",
+      "email": "tanaporn.le@kmitl.ac.th",
+      "education": [
+        "วท.ม./เทคโนโลยีสารสนเทศ สถาบันเทคโนโลยีพระจอมเกล้าเจ้าคุณทหารลาดกระบัง"
+      ],
+      "expertise": [
+        "MODELING AND SIMULATION",
+        "SURFACE PLASMONS",
+        "OPTICAL DATA COMMUNICATION"
+      ],
+      "research": [
+        "Simulation Effects on",
+        "the Optical Response of",
+        "Gold Nanoparticles",
+        "Surface Roughness Measurement",
+        "Application Using Multi-frame Techniques"
+      ],
+      "id": "p028",
+      "dept": "science",
+      "photo": "data source/อาจาร์/อาจาร์science/ผศ.ธนภรณ์ ลีลาวัฒนานนท์.webp"
+    },
+    {
+      "name_th": "ผศ.ดร.เมตยา กิติวรรณ",
+      "name_en": "Asst.Prof.Dr.Mettaya Kitiwan",
+      "title": "อาจารย์ประจำภาควิชา",
+      "email": "mettaya.ki@kmitl.ac.th",
+      "education": [
+        "Ph.D.(Materials Processing), Tohoku University, Japan"
+      ],
+      "expertise": [
+        "NANO-COATING BY ROTARY CHEMICAL VAPOR DEPOSITION",
+        "SINTERING OF ADVANCED CERAMICS",
+        "MICROWAVE PROCESSING OF MATERIALS",
+        "HYDROGEN SEPARATION MEMBRANE"
+      ],
+      "research": [
+        "Effect of AlN addition on",
+        "the reaction sintering of Al 2 TiO 5",
+        "composites fabricated",
+        "by spark plasma sintering",
+        "Preparation of SiO 2 -diamond",
+        "composites by spark plasma sintering"
+      ],
+      "id": "p029",
+      "dept": "science",
+      "photo": "data source/อาจาร์/อาจาร์science/ผศ.ดร.เมตยา กิติวรรณ.webp"
+    },
+    {
+      "name_th": "ผศ.ดร.พิศาล สุขวิสูตร",
+      "name_en": "Asst.Prof.Dr.Pisan Sukwisute",
+      "title": "อาจารย์ประจำภาควิชา",
+      "email": "pisan.su@kmitl.ac.th",
+      "education": [
+        "ปรัชญาดุษฎีบัณฑิต/ฟิสิกส์ มหาวิทยาลัยสงขลานครินทร์"
+      ],
+      "expertise": [
+        "PIEZOELECTRIC MATERIAL",
+        "MATERIALS SCIENCE",
+        "ENERGY HARVESTING SENSOR",
+        "MATERIAL CHARACTERIZATION"
+      ],
+      "research": [
+        "Simultaneous Seebeck coefficient",
+        "and electrical conductivity enhancement",
+        "of GeSbTe films via Sn addition",
+        "Improving the Thermoelectric Properties",
+        "of Thick Sb2Te3 Film via Cu Doping",
+        "and Annealing Deposited by DC",
+        "Magnetron Sputtering",
+        "using a Mosaic Target"
+      ],
+      "id": "p030",
+      "dept": "science",
+      "photo": "data source/อาจาร์/อาจาร์science/ผศ.ดร.พิศาล สุขวิสูตร.webp"
+    },
+    {
+      "name_th": "ผศ.ดร.ภาณุพล โขลนกระโทก",
+      "name_en": "Asst.Prof.Dr.Bhanupol Klongratog",
+      "title": "อาจารย์ประจำภาควิชา",
+      "email": "bhanupol.kl@kmitl.ac.th",
+      "education": [
+        "วิศวกรรมศาสตรดุษฎีบัณฑิต/วิศวกรรมไฟฟ้า",
+        "สถาบันเทคโนโลยีพระจอมเกล้าเจ้าคุณทหารลาดกระบัง"
+      ],
+      "expertise": [
+        "MEASUREMENT AND INSTRUMENTATIONS",
+        "FORENSIC SCIENCE",
+        "IMAGE PROCESSING",
+        "SPORT SCIENCE",
+        "COMPUTER AND ELECTRONICS IN AGRICULTURE"
+      ],
+      "research": [
+        "Optimizing Waste Heat Conversion:",
+        "Integrating Phase-Change Material",
+        "Heatsinks and Wind Speed Dynamics",
+        "to Enhance Flexible Thermoelectric",
+        "Generator Efficiency",
+        "High-performance flexible",
+        "thermoelectric generator based",
+        "on silicone rubber and cover",
+        "with graphite sheet"
+      ],
+      "id": "p031",
+      "dept": "science",
+      "photo": "data source/อาจาร์/อาจาร์science/ผศ.ดร.ภาณุพล โขลนกระโทก.webp"
+    },
+    {
+      "name_th": "รศ.ดร.รัชนก สมพรเสน่ห์",
+      "name_en": "Assoc.Prof.Dr.Ratchanok Somphonsane",
+      "title": "อาจารย์ประจำภาควิชา",
+      "email": "ratchanok.so@kmitl.ac.th",
+      "education": [
+        "Doctor of Philosophy/Physics, University at Buffalo,",
+        "The State University of NY"
+      ],
+      "expertise": [
+        "NANOELECTRONICS",
+        "2D MATERIALS",
+        "GRAPHENE",
+        "QUANTUM TRANSPORT PHENOMENA",
+        "ELECTRICAL CHARACTERIZATION"
+      ],
+      "research": [
+        "“Freeing” Graphene from Its Substrate:",
+        "Observing Intrinsic Velocity Saturation",
+        "with Rapid Electrical Pulsing",
+        "Plasmon-mediated energy",
+        "relaxation in graphene"
+      ],
+      "id": "p032",
+      "dept": "science",
+      "photo": "data source/อาจาร์/อาจาร์science/รศ.ดร.รัชนก สมพรเสน่ห์.webp"
+    },
+    {
+      "name_th": "รศ.ดร.เชรษฐา รัตนพันธ์",
+      "name_en": "Assoc.Prof.Dr.Chesta Ruttanapun",
+      "title": "อาจารย์ประจำภาควิชา",
+      "email": "chesta.ru@kmitl.ac.th",
+      "education": [
+        "ปรัชญาดุษฎีบัณฑิต/ฟิสิกส์ประยุกต์ สถาบันเทคโนโลยีพระจอมเกล้าเจ้าคุณทหารลาดกระบัง"
+      ],
+      "expertise": [
+        "SYNTHESIS",
+        "CHARACTERIZATION",
+        "IMPROVEMENT OF THERMOELECTRIC MATERIALS"
+      ],
+      "research": [
+        "Hydrothermal transforming phase",
+        "structure and chemical composition",
+        "of V2O5 for elevating electrochemical",
+        "property of zinc ion batteries",
+        "Two Steps for Improving Reduced",
+        "Graphene Oxide/Activated Durian Shell",
+        "Carbon Composite by Hydrothermal",
+        "and 3-D Ball Milling Process for",
+        "Symmetry Supercapacitor Device"
+      ],
+      "id": "p033",
+      "dept": "science",
+      "photo": "data source/อาจาร์/อาจาร์science/รศ.ดร.เชรษฐา รัตนพันธ์.webp"
+    },
+    {
+      "name_th": "ผศ.ดร.ณัฐพร พรหมรส",
+      "name_en": "Asst.Prof.Dr.Nathaporn Promros",
+      "title": "อาจารย์ประจำภาควิชา",
+      "email": "kpnathap@kmitl.ac.th",
+      "education": [
+        "Doctor of Engineering/Applied Science fro Electronics and Materials,",
+        "Kyushu University. ญี่ปุ่น"
+      ],
+      "expertise": [
+        "THIN FILM",
+        "THERMOELECTRIC MATERIAL",
+        "THERMAL PROPERTY",
+        "MATERIAL SCIENCE",
+        "MATERIAL CHARACTERIZATION"
+      ],
+      "research": [
+        "Wetting state and mechanical",
+        "property alteration for",
+        "the Fe3Si films using rapid thermal",
+        "annealing under various temperatures",
+        "Impedance characteristics under",
+        "different voltages of n-β-FeSi2/p-Si",
+        "heterojunctions constructed via",
+        "facing target sputtering"
+      ],
+      "id": "p034",
+      "dept": "science",
+      "photo": "data source/อาจาร์/อาจาร์science/ผศ.ดร.ณัฐพร พรหมรส.webp"
+    },
+    {
+      "name_th": "ผศ.ดร.ประธาน บุรณศิริ",
+      "name_en": "Asst.Prof.Dr.Prathan Buranasiri",
+      "title": "อาจารย์ประจำภาควิชา",
+      "email": "prathan.bu@kmitl.ac.th",
+      "education": [
+        "Doctor of Philosophy/Electrical Engineering ,University of Dayton, USA"
+      ],
+      "expertise": [
+        "QUANTITATIVE PHASE IMAGING",
+        "DIGITAL HOLOGRAPHY",
+        "NONLINEAR OPTIC",
+        "LASER STABILIZEATION",
+        "PHOTONIC CRYSTAL",
+        "METAMATERIAL",
+        "METAMATERIAL-MEDICAL PHYSICS",
+        "APPLICATIONS OF SYNCHROTRON RADIATION"
+      ],
+      "research": [
+        "Digital holography",
+        "with deep learning for algae",
+        "identification and classification",
+        "Deep convolutional neural",
+        "networks-based scatterer density",
+        "and resolution estimators in",
+        "optical coherence tomography: erratum"
+      ],
+      "id": "p035",
+      "dept": "science",
+      "photo": "data source/อาจาร์/อาจาร์science/ผศ.ดร.ประธาน บุรณศิริ.webp"
+    },
+    {
+      "name_th": "รศ.ดร.สาหร่าย เล็กชะอุ่ม",
+      "name_en": "Assoc.Prof.Dr.Sarai Lekchaaum",
+      "title": "อาจารย์ประจำภาควิชา",
+      "email": "sarai.le@kmitl.ac.th",
+      "education": [
+        "ปริญญาโท/วศ.ม.(นิวเคลียร์เทคโนโลยี) จุฬาลงกรณ์มหาวิทยาลัย"
+      ],
+      "expertise": [
+        "STIRLING ENGINE",
+        "TISSUE",
+        "SIMULATION",
+        "MEASURING METHOD",
+        "INTERNET OF THING TECHNOLOGY"
+      ],
+      "research": [
+        "Design and fabrication of instrument",
+        "for extension and contraction",
+        "of muscle model",
+        "Modeling and Numerical Simulation",
+        "for a Spherical Vector-Potential Coil"
+      ],
+      "id": "p036",
+      "dept": "science",
+      "photo": "data source/อาจาร์/อาจาร์science/รศ.ดร.สาหร่าย เล็กชะอุ่ม.webp"
+    },
+    {
+      "name_th": "ศ.ดร.พิเชษฐ ลิ้มสุวรรณ",
+      "name_en": "Prof.Dr.Pichet Limsuwan",
+      "title": "อาจารย์พิเศษ",
+      "email": "",
+      "education": [],
+      "expertise": [],
+      "research": [],
+      "id": "p037",
+      "dept": null,
+      "photo": null
+    },
+    {
+      "name_th": "ศ.ดร.ปิติเขต สู้รักษา",
+      "name_en": "Prof.Dr.Pitikhate Sooraksa",
+      "title": "อาจารย์ประจําหลักสูตร",
+      "email": "pitikhate.so@kmitl.ac.th",
+      "education": [
+        "กศ.บ. เกียรตินิยม (ฟิสิกส์) มหาวิทยาลัยศรีนครินทรวิโรฒ ปทุมวัน",
+        "วท.ม. (ฟิสิกส์) มหาวิทยาลัยศรีนครินทรวิโรฒ ประสานมิตร",
+        "M.S. (Electrical Engineering) George Washington University, USA",
+        "Ph.D. (Electrical Engineering) University of Houston, USA"
+      ],
+      "expertise": [
+        "IT Automation",
+        "Industrial Informatics"
+      ],
+      "research": [
+        "การประยุกต์สัญญาณอลวนเพื่อสร้างความมั่นคง",
+        "แก่ข้อมูลความลับสำหรับใช้ในสามจังหวัดชายแดนภาคใต้",
+        "Design of a Cyber-Physical System using STEM:",
+        "Chicken Egg Incubator"
+      ],
+      "id": "p038",
+      "dept": "engineering",
+      "photo": "data source/อาจาร์/อาจาร์engineering/ศ.ดร.ปิติเขต สู้รักษา.jpg"
+    },
+    {
+      "name_th": "ผศ.นิจจารีย์ สัตยารักษ์",
+      "name_en": "Asst.Prof.Nitjaree Satayarak",
+      "title": "อาจารย์ประจำหลักสูตร",
+      "email": "nitjaree.sa@kmitl.ac.th",
+      "education": [
+        "วศ.บ. (วิศวกรรมคอมพิวเตอร์) สถาบันเทคโนโลยีพระจอมเกล้าเจ้าคุณทหารลาดกระบัง",
+        "วศ.ม. (วิศวกรรมไฟฟ้า) สถาบันเทคโนโลยีพระจอมเกล้าเจ้าคุณทหารลาดกระบัง"
+      ],
+      "expertise": [
+        "Software Engineering",
+        "Distributed Testing System"
+      ],
+      "research": [
+        "Blood Vessel Extraction and Optic Disk",
+        "Localization for Diabetic Retinopathy",
+        "Optic Disk and Fovea Localization",
+        "by Using the Direction of Blood Vessels",
+        "and Morphology Operation"
+      ],
+      "id": "p039",
+      "dept": "engineering",
+      "photo": "data source/อาจาร์/อาจาร์engineering/ผศ.นิจจารีย์ สัตยารักษ์.jpg"
+    },
+    {
+      "name_th": "ผศ.ดร.พิกุลแก้ว ตังติสานนท์",
+      "name_en": "Asst.Prof.Dr.Pikulkaew Tangtisanon",
+      "title": "อาจารย์ประจําหลักสูตร",
+      "email": "pikulkaew.ta@kmitl.ac.th",
+      "education": [
+        "วศ.บ. (วิศวกรรมสารสนเทศ) สถาบันเทคโนโลยีพระจอมเกล้าเจ้าคุณทหารลาดกระบัง",
+        "วศ.ม. (วิศวกรรมสารสนเทศ) สถาบันเทคโนโลยีพระจอมเกล้าเจ้าคุณทหารลาดกระบัง",
+        "D.Eng. (Science and Technology) Tokai University, JAPAN"
+      ],
+      "expertise": [
+        "Web Application",
+        "Mobile Application",
+        "Information Security"
+      ],
+      "research": [
+        "ค้นหาความถนัดในอาชีพของเด็กบนสมาร์ททีวี",
+        "แอพพลิเคชั่นแนะนำวิศวกรรมศาสตร์",
+        "บนสมาร์ทโฟนแบบปฏิสัมพันธ์"
+      ],
+      "id": "p040",
+      "dept": "engineering",
+      "photo": "data source/อาจาร์/อาจาร์engineering/ผศ.ดร.พิกุลแก้ว ตังติสานนท์.jpg"
+    },
+    {
+      "name_th": "ผศ.ดร.เกล็ดดาว สัตย์เจริญ",
+      "name_en": "Asst.Prof.Dr.Kleddao Satcharoen",
+      "title": "อาจารย์ประจําหลักสูตร",
+      "email": "kleddao.sa@kmitl.ac.th",
+      "education": [
+        "Doctoral of Philosophy in Computer Science, University of Buckingham, UK",
+        "Master of Science in Computing (MERIT), University of Buckingham, UK",
+        "Master of Art (Political Science), THAILAND",
+        "Bachelor of Science in Management Technology, KMITL, THAILAND"
+      ],
+      "expertise": [
+        "Human computer interaction",
+        "User Interfaces"
+      ],
+      "research": [
+        "ระบบการจัดการธุรกิจรถเช่าของ",
+        "ฝ่ายบัญชีและฝ่ายควบคุมรถ",
+        "The Redesigning Icons to Reduce User Confusion"
+      ],
+      "id": "p041",
+      "dept": "engineering",
+      "photo": "data source/อาจาร์/อาจาร์engineering/ผศ.ดร.เกล็ดดาว สัตย์เจริญ.jpg"
+    },
+    {
+      "name_th": "ผศ.ดร.พนารัตน์ เชิญถนอมวงศ์",
+      "name_en": "Asst.Prof.Dr.Panarat Cherntanomwong",
+      "title": "อาจารย์ประจําหลักสูตร",
+      "email": "panarat.ch@kmitl.ac.th",
+      "education": [
+        "วศ.บ. (โทรคมนาคม) สถาบันเทคโนโลยีพระจอมเกล้าเจ้าคุณทหารลาดกระบัง",
+        "วศ.ม. (วิศวกรรมไฟฟ้า) สถาบันเทคโนโลยีพระจอมเกล้าเจ้าคุณทหารลาดกระบัง",
+        "D.Eng. (International Development Engineering) Tokyo Institute of Technology, JAPAN"
+      ],
+      "expertise": [
+        "Telecommunication",
+        "Zigbee"
+      ],
+      "research": [
+        "แอพพลิเคชั่นสำหรับการระบุตำแหน่งด้วยการสื่อสารด้วยแสงที่ตามองเห็นได้",
+        "หน้าจอสัมผัสอัจฉริยะโดยใช้เทคโนโลยีอินฟราเรด"
+      ],
+      "id": "p042",
+      "dept": "engineering",
+      "photo": "data source/อาจาร์/อาจาร์engineering/รศ.ดร.พนารัตน์ เชิญถนอม.jpg"
+    },
+    {
+      "name_th": "ผศ.ดร.สุธีรา พันธ์ธีรานุรักษ์",
+      "name_en": "Asst.Prof.Dr.Sutheera Puntheeranurak",
+      "title": "อาจารย์ประจําหลักสูตร",
+      "email": "sutheera.pu@kmitl.ac.th",
+      "education": [
+        "วท.บ. เกียรตินิยมอันดับ 2 (คณิตศาสตร์ประยุกต์) สถาบันเทคโนโลยีพระจอมเกล้าเจ้าคุณทหารลาดกระบัง",
+        "วศ.ม. (วิศวกรรมไฟฟ้า) สถาบันเทคโนโลยีพระจอมเกล้าเจ้าคุณทหารลาดกระบัง",
+        "D.Eng. (Science and Technology) Tokai University, JAPAN"
+      ],
+      "expertise": [
+        "Data mining",
+        "Big Data"
+      ],
+      "research": [
+        "An improvement of video streaming service using dynamic routing over OpenFlow networks",
+        "The integrated system for finding diverse journey methods"
+      ],
+      "id": "p043",
+      "dept": null,
+      "photo": null
+    },
+    {
+      "name_th": "ผศ.ดลชัย สุขเจริญผล",
+      "name_en": "Asst.Prof.Dolchai Sookcharoenphol",
+      "title": "อาจารย์ประจําหลักสูตร",
+      "email": "dolchai.so@kmitl.ac.th",
+      "education": [
+        "อส.บ. (เทคโนโลยีโทรคมนาคม) สถาบันเทคโนโลยีพระจอมเกล้าเจ้าคุณทหารลาดกระบัง",
+        "วศ.ม. (วิศวกรรมไฟฟ้า) สถาบันเทคโนโลยีพระจอมเกล้าเจ้าคุณทหารลาดกระบัง"
+      ],
+      "expertise": [
+        "Digital Communications",
+        "Digital Signal Processing",
+        "Digital Audio Engineering System"
+      ],
+      "research": [
+        "การจำกัดความยาวของตัวกรองความถี่ IIR",
+        "ที่ให้ผลตอบสนองทางเฟสเป็นเชิงเส้น",
+        "และผลกระทบต่อการหน่วง",
+        "การปรับปรุงผลตอบสนองของกรุ๊ปดีเลย์",
+        "และการลดความซับซ้อนของโครงสร้างของวงจร",
+        "กรองความถี่ IIR ที่มีเฟสเป็นเชิงเส้น"
+      ],
+      "id": "p044",
+      "dept": null,
+      "photo": null
+    },
+    {
+      "name_th": "ผศ.ดร.วันวิสา ชัชวงษ์",
+      "name_en": "Asst.Prof.Dr.Vanvisa Chutchavong",
+      "title": "อาจารย์ประจำหลักสูตร",
+      "email": "vanvisa.ch@kmitl.ac.th",
+      "education": [
+        "อส.บ. เกียรตินิยมอันดับ 2 (เทคโนโลยีอิเล็กทรอนิกส์) สถาบันเทคโนโลยีพระจอมเกล้าเจ้าคุณทหารลาดกระบัง",
+        "วศ.ม. (วิศวกรรมสารสนเทศ) สถาบันเทคโนโลยีพระจอมเกล้าเจ้าคุณทหารลาดกระบัง",
+        "วศ.ด. (วิศวกรรมไฟฟ้า) สถาบันเทคโนโลยีพระจอมเกล้าเจ้าคุณทหารลาดกระบัง"
+      ],
+      "expertise": [
+        "Electronic",
+        "Bernstein Filter",
+        "Railway Signaling and Operation",
+        "Pattern recognition",
+        "Railway Communications"
+      ],
+      "research": [
+        "เครื่องปรับเท่าทางเวลาประวิงของสัญญาณสี โดยใช้โพลีโนเมียลแบบเบิร์นสไตน์",
+        "Optimized Gaussian Pulse Design for UWB System Using Particle Swarm Optimization Based-on",
+        "Generalized Bessel Polynomials"
+      ],
+      "id": "p045",
+      "dept": "engineering",
+      "photo": "data source/อาจาร์/อาจาร์engineering/ผศ.ดร.วันวิสา ชัชวงษ์.jpg"
+    },
+    {
+      "name_th": "ผศ.สรพงษ์ วชิรรัตนพรกุล",
+      "name_en": "Asst.Prof.Sorapong Wachirarattanapornkul",
+      "title": "อาจารย์ผู้รับผิดชอบหลักสูตร",
+      "email": "sorapong.wa@kmitl.ac.th",
+      "education": [
+        "อส.บ.(เทคโนโลยีอิเล็กทรอนิกส์) สถาบันเทคโนโลยีพระจอมเกล้าเจ้าคุณทหารลาดกระบัง",
+        "วศ.ม. (วิศวกรรมไฟฟ้า) สถาบันเทคโนโลยีพระจอมเกล้าเจ้าคุณทหารลาดกระบัง"
+      ],
+      "expertise": [
+        "Analog and Digital Filter",
+        "Embedded System",
+        "RFID and Application",
+        "Pattern recognition",
+        "Information for Energy"
+      ],
+      "research": [
+        "ระบบการระบุเอกลักษณ์สัตว์เศรษฐกิจ",
+        "โดยลายพิมพ์จมูก และอาร์เอฟไอดี",
+        "The Voltage-Mode TITO Biquadratic Filter",
+        "Based on CCDCVC and URC"
+      ],
+      "id": "p046",
+      "dept": "engineering",
+      "photo": "data source/อาจาร์/อาจาร์engineering/ผศ.สรพงษ์ วชิรรัตนพรกุล.jpg"
+    },
+    {
+      "name_th": "รศ.ดร.อรรถสิทธิ์ หล่าสกุล",
+      "name_en": "Assoc.Prof.Dr.Attasit Lasakul",
+      "title": "อาจารย์ประจําหลักสูตร",
+      "email": "attasit.la@kmitl.ac.th",
+      "education": [
+        "อส.บ. (เทคโนโลยีอิเล็กทรอนิกส์) สถาบันเทคโนโลยีพระจอมเกล้าเจ้าคุณทหารลาดกระบัง",
+        "วศ.ม. (วิศวกรรมไฟฟ้า) สถาบันเทคโนโลยีพระจอมเกล้าเจ้าคุณทหารลาดกระบัง",
+        "D.Eng. (Electrical Engineering) Tokai University, JAPAN"
+      ],
+      "expertise": [
+        "Digital Processing",
+        "Image Watermarking",
+        "Embedded Systems",
+        "Image Processing",
+        "Machine Vision"
+      ],
+      "research": [
+        "เครื่องเฝ้าระวังผู้ป่วยแบบใหม่",
+        "เครื่องบันทึกการเข้าสอน"
+      ],
+      "id": "p047",
+      "dept": "engineering",
+      "photo": "data source/อาจาร์/อาจาร์engineering/รศ.ดร.อรรถสิทธิ์ หล่าสกุล.jpg"
+    },
+    {
+      "name_th": "ผศ.ดร.ธนวิชญ์ อนุวงศ์พินิจ",
+      "name_en": "Asst.Prof.Dr.Thanavit Anuwongpinit",
+      "title": "อาจารย์ประจำหลักสูตร",
+      "email": "thanavit.an@kmitl.ac.th",
+      "education": [
+        "B.Eng.(Information Engineering) King Mongkuts Institute of Technology Ladkrabang",
+        "M.Eng.(Information Engineering) King Mongkuts Institute of Technology Ladkrabang",
+        "D.Eng.(Electrical Engineering) King Mongkuts Institute of Technology Ladkrabang"
+      ],
+      "expertise": [
+        "Microprocessor Application",
+        "Internet of Things",
+        "Embedded Systems",
+        "Integrated System",
+        "Railway Signaling, Communication and Operation"
+      ],
+      "research": [
+        "การตรวจสอบอัตลักษณ์เชิงวัตถุโดยใช้การสื่อสารทางแสง",
+        "ระบบตรวจสอบอัตลักษณ์โดยใช้แสง"
+      ],
+      "id": "p048",
+      "dept": "engineering",
+      "photo": "data source/อาจาร์/อาจาร์engineering/ผศ.ดร.ธนวิชญ์ อนุวงศ์พินิจ.jpg"
+    },
+    {
+      "name_th": "รศ.ดร.บุณย์ชนะ ภู่ระหงษ์",
+      "name_en": "Assoc.Prof.Dr.Boonchana Purahong",
+      "title": "ผู้ประสานงานสาขาวิชาวิศวกรรมสารสนเทศ",
+      "email": "boonchana.pu@kmitl.ac.th",
+      "education": [
+        "อส.บ. (เทคโนโลยีอิเล็กทรอนิกส์) สถาบันเทคโนโลยีพระจอมเกล้าเจ้าคุณทหารลาดกระบัง",
+        "วศ.ม. (วิศวกรรมสารสนเทศ) สถาบันเทคโนโลยีพระจอมเกล้าเจ้าคุณทหารลาดกระบัง"
+      ],
+      "expertise": [
+        "Microprocessor Application",
+        "Microcontroller",
+        "Robotic",
+        "Internet of Things and Smart System"
+      ],
+      "research": [
+        "หุ่นยนต์เลียนแบบพฤติกรรมนำทางของมด",
+        "Comparison of logistic regression and artificial neural",
+        "network model for apron allocation assignment"
+      ],
+      "id": "p049",
+      "dept": "engineering",
+      "photo": "data source/อาจาร์/อาจาร์engineering/รศ.ดร.บุณย์ชนะ ภู่ระหงษ์.jpg"
+    }
+  ]
+}

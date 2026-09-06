@@ -1,0 +1,207 @@
+{
+  "_about": "ชุดคำถามสำหรับวัดผล — คำตอบที่คาดหวังอ้างอิงจากข้อมูลที่ตรวจสอบแล้วเท่านั้น",
+  "_how": "expect_route คือเส้นทางที่ควรเลือก · expect_contains คือข้อความที่ต้องมีในคำตอบ (ทุกตัว) · avoid คือข้อความที่ห้ามมี",
+  "cases": [
+    {
+      "id": "q01",
+      "q": "01236611 คือวิชาอะไร",
+      "expect_route": "SQL",
+      "expect_contains": [
+        "INTRO IOT"
+      ],
+      "note": "รหัสวิชาหลักสูตร 2569 ยืนยันจากภาพแล้ว"
+    },
+    {
+      "id": "q02",
+      "q": "วิชา 01236608 กี่หน่วยกิต",
+      "expect_route": "SQL",
+      "expect_contains": [
+        "1"
+      ],
+      "note": "CAPSTONE 1 หน่วยกิต"
+    },
+    {
+      "id": "q03",
+      "q": "หลักสูตร 2569 ทั้งหมดกี่หน่วยกิต",
+      "expect_route": "SQL",
+      "expect_contains": [
+        "138"
+      ],
+      "avoid": [
+        "173"
+      ],
+      "note": "ต้องใช้เลขทางการ ไม่ใช่บวกเอง"
+    },
+    {
+      "id": "q04",
+      "q": "หลักสูตร 2569 เทอม 4/1 แผน CO-OP เรียนกี่หน่วยกิต",
+      "expect_route": "SQL",
+      "expect_contains": [
+        "6"
+      ],
+      "avoid": [
+        "18"
+      ],
+      "note": "กลุ่มตัวเลือกนับครั้งเดียว"
+    },
+    {
+      "id": "q05",
+      "q": "เทอม 1/1 หลักสูตร 2569 เรียนอะไรบ้าง",
+      "expect_route": "SQL",
+      "expect_contains": [
+        "CALCULUS"
+      ],
+      "note": "11 วิชา ยืนยันแล้ว"
+    },
+    {
+      "id": "q06",
+      "q": "หลักสูตรควบ 2 ปริญญา กี่หน่วยกิต",
+      "expect_route": "SQL",
+      "expect_contains": [
+        "165"
+      ]
+    },
+    {
+      "id": "q07",
+      "q": "อีเมลอาจารย์ปิติเขต",
+      "expect_route": "SQL",
+      "expect_contains": [
+        "pitikhate.so@kmitl.ac.th"
+      ]
+    },
+    {
+      "id": "q08",
+      "q": "อาจารย์วันวิสา ตำแหน่งอะไร",
+      "expect_route": "SQL",
+      "expect_contains": [
+        "อาจารย์"
+      ],
+      "note": "ตอบสั้นได้ ไม่ต้องเอ่ยชื่อซ้ำ — เดิมข้อสอบผิดเอง"
+    },
+    {
+      "id": "q09",
+      "q": "สวัสดีครับ",
+      "expect_route": "NO_RETRIEVAL",
+      "expect_contains": [
+        "สวัสดี"
+      ]
+    },
+    {
+      "id": "q10",
+      "q": "คุณคือใคร",
+      "expect_route": "NO_RETRIEVAL",
+      "expect_contains": [
+        "ไอโอที"
+      ]
+    },
+    {
+      "id": "q11",
+      "q": "จบไปทำงานอะไรได้บ้าง",
+      "expect_route": "VECTOR",
+      "expect_contains": [
+        "วิศวกร"
+      ]
+    },
+    {
+      "id": "q12",
+      "q": "หลักสูตรนี้เน้นอะไร",
+      "expect_route": "VECTOR",
+      "expect_contains": [
+        "ไอโอที"
+      ]
+    },
+    {
+      "id": "q13",
+      "q": "ป.โท ต้องทำวิทยานิพนธ์ไหม",
+      "expect_route": "VECTOR",
+      "expect_contains": []
+    },
+    {
+      "id": "q14",
+      "q": "หลักสูตร 2569 กับหลักสูตรควบ 2 ปริญญา ต่างกันยังไง",
+      "expect_route": "MULTI",
+      "expect_contains": []
+    },
+    {
+      "id": "q15",
+      "q": "TCAS ปีนี้เปิดรอบไหนบ้าง",
+      "expect_route": "LIVE_WEB",
+      "expect_contains": [
+        "mytcas"
+      ],
+      "note": "ต้องไม่เดาตัวเลขปีล่าสุด"
+    },
+    {
+      "id": "q16",
+      "q": "รับกี่คนในปี 2569",
+      "expect_route": "LIVE_WEB",
+      "expect_contains": []
+    },
+    {
+      "id": "q17",
+      "q": "อยากดูแผนการเรียนตลอด 4 ปี",
+      "expect_route": "SQL",
+      "expect_contains": [],
+      "expect_image": true
+    },
+    {
+      "id": "q18",
+      "q": "วิชา 99999999 คือวิชาอะไร",
+      "expect_route": "SQL",
+      "expect_contains": [
+        "ไม่มีข้อมูล"
+      ],
+      "note": "รหัสที่ไม่มีจริง ต้องยอมบอกว่าไม่รู้"
+    },
+    {
+      "id": "q19",
+      "q": "ภาควิชาตั้งอยู่ที่ไหน",
+      "expect_route": "VECTOR",
+      "expect_contains": []
+    },
+    {
+      "id": "q20",
+      "q": "หลักสูตรคอมพิวเตอร์และไอโอทีต่อเนื่อง เรียนกี่ปี",
+      "expect_route": "VECTOR",
+      "expect_contains": []
+    }
+  ],
+  "multi_turn": [
+    {
+      "id": "mt01",
+      "turns": [
+        {
+          "q": "หลักสูตร 2569 เทอม 4/1 แผน CO-OP เรียนกี่หน่วยกิต",
+          "expect_contains": [
+            "6"
+          ]
+        },
+        {
+          "q": "แล้วเทอม 4/2 ล่ะ",
+          "expect_contains": [
+            "16"
+          ],
+          "note": "ต้องจำหลักสูตรและแผนจากเทิร์นก่อน"
+        }
+      ]
+    },
+    {
+      "id": "mt02",
+      "turns": [
+        {
+          "q": "หลักสูตร IoT 2569 กี่หน่วยกิต",
+          "expect_contains": [
+            "138"
+          ]
+        },
+        {
+          "q": "เทอม 1/1 เรียนอะไรบ้าง",
+          "expect_contains": [
+            "CALCULUS"
+          ],
+          "note": "ต้องรู้ว่ายังพูดถึงหลักสูตร 2569 อยู่"
+        }
+      ]
+    }
+  ]
+}

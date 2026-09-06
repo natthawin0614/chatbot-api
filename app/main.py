@@ -1,0 +1,171 @@
+"""
+เซิร์ฟเวอร์เดโม — FastAPI + หน้าเว็บแชต
+
+จุดสำคัญ:
+  * โหลดโมเดล embedding ครั้งเดียวตอนสตาร์ท ไม่ใช่ทุกคำถาม
+    ตอนทดสอบผ่าน command line เสียเวลาโหลด ~10 วินาทีทุกครั้ง ที่นี่เหลือ ~0.3 วินาที
+  * เก็บสถานะบทสนทนาแยกตามห้อง ทำให้ถามต่อเนื่องได้
+  * เสิร์ฟรูปอาจารย์และแผนการเรียนจาก data source/ ให้บอตแนบกลับได้
+
+ใช้: python -m app.main   แล้วเปิด http://localhost:8000
+"""
+from __future__ import annotations
+
+import os
+import sys
+import uuid
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+
+ROOT = Path(__file__).resolve().parents[1]
+DATA_DIR = ROOT / "data source"
+WEB_DIR = ROOT / "app" / "web"
+
+try:
+    from dotenv import load_dotenv
+    load_dotenv(ROOT / ".env")
+except ImportError:
+    pass
+
+app = FastAPI(title="IoTE Chatbot")
+
+
+@app.on_event("startup")
+def warm_up() -> None:
+    """โหลดโมเดลและดัชนีตอนสตาร์ท ผู้ใช้คนแรกจะได้ไม่ต้องรอ"""
+    print("กำลังโหลดโมเดลค้นหา...")
+    from app.retrieve.hybrid import _load
+    _load()
+    print("พร้อมใช้งานที่ http://localhost:%s" % os.getenv("PORT", "8000"))
+
+
+class AskIn(BaseModel):
+    message: str
+    session_id: str | None = None
+
+
+@app.post("/api/ask")
+def api_ask(body: AskIn) -> dict:
+    from app.agent.pipeline import ask
+    from app.agent.state import STORE
+
+    text = (body.message or "").strip()
+    if not text:
+        raise HTTPException(400, "ข้อความว่าง")
+    sid = body.session_id or uuid.uuid4().hex[:12]
+    state = STORE.get(sid)
+
+    state.add("user", text)
+    result = ask(text, use_rerank=True, state=state)
+    state.add("assistant", result["text"])
+
+    for img in result.get("images", []):
+        img["url"] = "/media/" + img["path"].replace("data source/", "", 1)
+
+    result["session_id"] = sid
+    result["state"] = state.snapshot()
+    return result
+
+
+@app.post("/api/ask/stream")
+def api_ask_stream(body: AskIn):
+    """
+    ส่งคำตอบแบบ Server-Sent Events
+
+    แต่ละบรรทัดเป็น JSON หนึ่งก้อน ฝั่งเว็บอ่านแล้วต่อข้อความไปเรื่อย ๆ
+    ใช้ SSE แทน WebSocket เพราะทิศทางเดียวก็พอ และผ่าน proxy ได้ง่ายกว่า
+    """
+    import json as _json
+
+    from fastapi.responses import StreamingResponse
+
+    from app.agent.state import STORE
+    from app.gen.stream import ask_stream
+
+    text = (body.message or "").strip()
+    if not text:
+        raise HTTPException(400, "ข้อความว่าง")
+    sid = body.session_id or uuid.uuid4().hex[:12]
+    state = STORE.get(sid)
+    state.add("user", text)
+
+    def events():
+        yield f"data: {_json.dumps({'type': 'session', 'session_id': sid}, ensure_ascii=False)}\n\n"
+        answer_parts: list[str] = []
+        try:
+            for ev in ask_stream(text, state=state, use_rerank=True):
+                if ev["type"] == "delta":
+                    answer_parts.append(ev["text"])
+                if ev["type"] == "done":
+                    for img in ev.get("images", []):
+                        img["url"] = "/media/" + img["path"].replace("data source/", "", 1)
+                    ev["state"] = state.snapshot()
+                yield f"data: {_json.dumps(ev, ensure_ascii=False)}\n\n"
+        except Exception as exc:  # noqa: BLE001
+            yield ("data: " + _json.dumps(
+                {"type": "error", "text": str(exc)[:200]}, ensure_ascii=False) + "\n\n")
+        finally:
+            state.add("assistant", "".join(answer_parts))
+            yield "data: {\"type\": \"end\"}\n\n"
+
+    return StreamingResponse(events(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache",
+                                      "X-Accel-Buffering": "no"})
+
+
+@app.post("/api/reset")
+def api_reset(body: AskIn) -> dict:
+    from app.agent.state import STORE
+    if body.session_id:
+        STORE.reset(body.session_id)
+    return {"ok": True}
+
+
+@app.get("/api/health")
+def health() -> dict:
+    import sqlite3
+    from app.agent.state import STORE
+    db = ROOT / "store" / "iote.db"
+    out = {"ok": db.exists(), "sessions": STORE.stats()}
+    if db.exists():
+        con = sqlite3.connect(db)
+        try:
+            out["counts"] = {t: con.execute(f"SELECT count(*) FROM {t}").fetchone()[0]
+                             for t in ("programs", "courses", "people", "chunks")}
+        finally:
+            con.close()
+    return out
+
+
+@app.get("/media/{path:path}")
+def media(path: str) -> FileResponse:
+    """เสิร์ฟรูปจาก data source/ — กันการไต่ path ออกนอกโฟลเดอร์"""
+    target = (DATA_DIR / path).resolve()
+    if not str(target).startswith(str(DATA_DIR.resolve())) or not target.is_file():
+        raise HTTPException(404, "ไม่พบไฟล์")
+    return FileResponse(target)
+
+
+@app.get("/", response_class=HTMLResponse)
+def index() -> str:
+    page = WEB_DIR / "index.html"
+    if not page.exists():
+        return "<h1>ยังไม่มีหน้าเว็บ</h1>"
+    return page.read_text(encoding="utf-8")
+
+
+if WEB_DIR.exists():
+    app.mount("/static", StaticFiles(directory=WEB_DIR), name="static")
+
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(app, host=os.getenv("HOST", "127.0.0.1"),
+                port=int(os.getenv("PORT", "8000")), log_level="warning")

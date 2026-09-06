@@ -1,0 +1,113 @@
+"""
+สถานะบทสนทนา — ชั้นที่สองของการรับมือคำถามต่อเนื่อง
+
+เปเปอร์ MTRAG ชี้ว่าแม้ RAG ที่แข็งก็ยังแย่ลงในเทิร์นหลัง ๆ
+การให้ LLM เขียนคำถามใหม่อย่างเดียวยังไม่พอ เพราะมันต้องเดาจากข้อความล้วน ๆ
+จึงเก็บ "สิ่งที่กำลังคุยอยู่" ไว้เป็นตัวแปรชัดเจนควบคู่กันไป
+
+ผลคือถามว่า "แล้วเทอม 2 ล่ะ" ระบบรู้ทันทีว่ายังอยู่หลักสูตรเดิม แผนเดิม
+โดยไม่ต้องหวังว่าการเขียนคำถามใหม่จะถูกทุกครั้ง และเวลามีปัญหาก็ไล่ดูได้ว่าสถานะเพี้ยนตรงไหน
+"""
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass, field
+
+
+MAX_TURNS = 12          # เก็บประวัติเท่าที่จำเป็น ยาวกว่านี้ไม่ได้ช่วยและเปลือง token
+SESSION_TTL = 60 * 60   # ห้องที่เงียบเกินหนึ่งชั่วโมงถือว่าจบบทสนทนา
+
+
+@dataclass
+class ConversationState:
+    session_id: str
+    turns: list[dict] = field(default_factory=list)      # {"role","text"}
+    active_program: str | None = None
+    active_plan: str | None = None
+    active_semester: str | None = None
+    active_person: str | None = None
+    last_seen: float = field(default_factory=time.time)
+
+    def history(self) -> list[dict]:
+        return self.turns[-MAX_TURNS:]
+
+    def add(self, role: str, text: str) -> None:
+        self.turns.append({"role": role, "text": text})
+        self.last_seen = time.time()
+
+    def remember(self, analysis: dict) -> None:
+        """
+        อัปเดตสถานะจากผลวิเคราะห์คำถาม — เก็บเฉพาะค่าที่ระบุมาจริง
+        ถ้าเทิร์นนี้ไม่ได้พูดถึงหลักสูตร ให้คงของเดิมไว้ ไม่ใช่ล้างทิ้ง
+        """
+        progs = analysis.get("program_filter") or []
+        if progs:
+            self.active_program = progs[0]
+        ent = analysis.get("entities") or {}
+        if ent.get("plan"):
+            self.active_plan = ent["plan"]
+        if ent.get("semester"):
+            self.active_semester = ent["semester"]
+        names = ent.get("person_names") or []
+        if names:
+            self.active_person = names[0]
+        self.last_seen = time.time()
+
+    def fill_gaps(self, analysis: dict) -> dict:
+        """
+        เติมค่าที่คำถามใหม่ไม่ได้ระบุ จากสิ่งที่กำลังคุยกันอยู่
+        เช่น "เทอม 2 ล่ะ" ไม่ได้บอกหลักสูตร แต่เทิร์นก่อนคุยเรื่อง 2569 อยู่
+        """
+        ent = analysis.setdefault("entities", {})
+        used: list[str] = []
+
+        if not analysis.get("program_filter") and self.active_program:
+            analysis["program_filter"] = [self.active_program]
+            used.append(f"หลักสูตร {self.active_program}")
+        if not ent.get("plan") and self.active_plan and ent.get("semester"):
+            ent["plan"] = self.active_plan
+            used.append(f"แผน {self.active_plan}")
+        if not ent.get("person_names") and self.active_person and \
+                analysis.get("intent") == "people":
+            ent["person_names"] = [self.active_person]
+            used.append(f"อาจารย์ {self.active_person}")
+
+        if used:
+            analysis["state_filled"] = used
+        return analysis
+
+    def snapshot(self) -> dict:
+        return {"session_id": self.session_id, "turns": len(self.turns),
+                "active_program": self.active_program, "active_plan": self.active_plan,
+                "active_semester": self.active_semester, "active_person": self.active_person}
+
+
+class SessionStore:
+    """เก็บสถานะในหน่วยความจำ พอสำหรับเดโมและเซิร์ฟเวอร์ตัวเดียว"""
+
+    def __init__(self) -> None:
+        self._rooms: dict[str, ConversationState] = {}
+
+    def get(self, session_id: str) -> ConversationState:
+        self._sweep()
+        room = self._rooms.get(session_id)
+        if room is None:
+            room = ConversationState(session_id=session_id)
+            self._rooms[session_id] = room
+        return room
+
+    def reset(self, session_id: str) -> None:
+        self._rooms.pop(session_id, None)
+
+    def _sweep(self) -> None:
+        now = time.time()
+        dead = [k for k, v in self._rooms.items() if now - v.last_seen > SESSION_TTL]
+        for k in dead:
+            self._rooms.pop(k, None)
+
+    def stats(self) -> dict:
+        return {"sessions": len(self._rooms),
+                "turns_total": sum(len(r.turns) for r in self._rooms.values())}
+
+
+STORE = SessionStore()

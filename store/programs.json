@@ -1,0 +1,32 @@
+{
+  "count": 3,
+  "programs": [
+    {
+      "program_id": "cs_iot_cont_2569",
+      "program_name": "วศ.บ.วิศวกรรมคอมพิวเตอร์และไอโอที (ต่อเนื่อง) ปรับปรุง 2569",
+      "total_credits": null,
+      "plans": [],
+      "source_file": "คอมและไอโอทีต่อเนื่อง-2569.jpg"
+    },
+    {
+      "program_id": "iot_bachelor_2569",
+      "program_name": "วศ.บ.วิศวกรรมระบบไอโอทีและสารสนเทศ (ฉบับปรับปรุง พ.ศ. 2569)",
+      "total_credits": 138,
+      "plans": [
+        "PLAN 1: PROJECT",
+        "PLAN 2: CO-OP/ABROAD"
+      ],
+      "source_file": "หลักสูตรรวมไอโอที1ปริ-2569.jpg"
+    },
+    {
+      "program_id": "dual_degree_2569",
+      "program_name": "วศ.บ.วิศวกรรมระบบไอโอทีและสารสนเทศและฟิสิกส์อุตสาหกรรม (สองปริญญา) (สำหรับรหัส 67-6805xxxx)",
+      "total_credits": 165,
+      "plans": [
+        "PLAN 1: PROJECT",
+        "PLAN 2: CO-OP/ABROAD"
+      ],
+      "source_file": "หลักสูตรรวมไอโอที2ปริ-2569.jpg"
+    }
+  ]
+}

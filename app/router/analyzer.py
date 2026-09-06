@@ -1,0 +1,197 @@
+"""
+วิเคราะห์คำถามด้วย LLM แล้วเลือกเส้นทาง — แทนที่ตัวจำแนก intent แบบเดิม
+
+ระบบเดิมแยกงานนี้เป็น 3 ชิ้นที่ต่างคนต่างทำ:
+  1. classify_intent()  เทียบ cosine กับตัวอย่าง 15 ประโยค แล้วตัดที่ 0.67 (เลขที่จูนด้วยมือ)
+  2. _detect_scope()    ใช้ keyword list ซึ่งรองรับแค่ 2 หลักสูตร ทั้งที่ตอนนี้มี 6
+  3. เขียนคำถามใหม่     ไม่มีเลย ทำให้ถามต่อว่า "แล้วอีกหลักสูตรล่ะ" พังทันที
+
+ที่นี่ยุบเป็นการเรียก Flash-Lite ครั้งเดียวที่บังคับ JSON schema
+ได้ทั้งเส้นทาง หลักสูตรที่เกี่ยว เอนทิตี และคำถามที่เขียนใหม่ให้อ่านรู้เรื่องเดี่ยว ๆ
+ราคาราว 0.004 บาทต่อคำถาม
+
+ใช้ทดสอบ: python -m app.router.analyzer "คำถาม"
+"""
+from __future__ import annotations
+
+import json
+import re
+import os
+import sqlite3
+import sys
+from functools import lru_cache
+from pathlib import Path
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+
+ROOT = Path(__file__).resolve().parents[2]
+DB_PATH = ROOT / "store" / "iote.db"
+MAX_HISTORY = 3      # ยาวกว่านี้คุณภาพการเขียนคำถามใหม่จะแย่ลง ไม่ใช่ดีขึ้น
+
+ROUTES = ["NO_RETRIEVAL", "SQL", "VECTOR", "MULTI", "LIVE_WEB"]
+INTENTS = ["course", "program", "admission", "people", "facility", "career", "smalltalk"]
+
+SCHEMA = {
+    "type": "object",
+    "properties": {
+        "standalone_query": {"type": "string"},
+        "route": {"type": "string", "enum": ROUTES},
+        "intent": {"type": "string", "enum": INTENTS},
+        "program_filter": {"type": "array", "items": {"type": "string"}},
+        "entities": {
+            "type": "object",
+            "properties": {
+                "course_codes": {"type": "array", "items": {"type": "string"}},
+                "person_names": {"type": "array", "items": {"type": "string"}},
+                "semester": {"type": "string"},
+                "plan": {"type": "string", "description": "PROJECT หรือ CO-OP ถ้าคำถามระบุแผนการเรียน"},
+            },
+        },
+        "needs_image": {"type": "boolean"},
+        "sub_queries": {"type": "array", "items": {"type": "string"}},
+        "confidence": {"type": "number"},
+        "reason": {"type": "string"},
+    },
+    "required": ["standalone_query", "route", "intent", "program_filter", "confidence"],
+}
+
+INSTRUCTION = """คุณคือตัวจัดเส้นทางคำถามของแชตบอตภาควิชาวิศวกรรมไอโอทีและสารสนเทศ สจล.
+หน้าที่คุณคือ "เลือกวิธีหาคำตอบ" ไม่ใช่ตอบคำถาม
+
+เส้นทางที่เลือกได้:
+- NO_RETRIEVAL : ทักทาย ขอบคุณ ถามว่าบอตคือใคร — ตอบได้เลยไม่ต้องค้นอะไร
+- SQL          : ถามข้อมูลที่อยู่ในทะเบียน เช่น รหัสวิชา ชื่อวิชา หน่วยกิต วิชาในภาคเรียนหนึ่ง
+                 อีเมล/ตำแหน่ง/ความเชี่ยวชาญของอาจารย์ หน่วยกิตรวมของหลักสูตร
+- VECTOR       : ถามเนื้อความบรรยาย เช่น จุดเด่นหลักสูตร จบไปทำงานอะไร ปรัชญา คุณสมบัติผู้สมัคร
+- MULTI        : ต้องเทียบหลายหลักสูตร หรือมีหลายคำถามในประโยคเดียว — ให้แตกเป็น sub_queries
+- LIVE_WEB     : ข้อมูลที่เปลี่ยนทุกปีและไม่อยู่ในเอกสารเรา เช่น รอบ TCAS ปีนี้ จำนวนรับปีนี้
+
+หลักสูตรที่มีในระบบ (ใส่รหัสนี้ใน program_filter ถ้าคำถามเจาะจง ถ้าไม่เจาะจงให้เป็น []):
+{programs}
+
+กฎการเขียน standalone_query:
+- ถ้าคำถามอ้างถึงบทสนทนาก่อนหน้า เช่น "แล้วอีกหลักสูตรล่ะ" "ของปี 2 ล่ะ" "อันนั้นกี่หน่วยกิต"
+  ให้เขียนใหม่ให้สมบูรณ์ในตัวเอง โดยเติมสิ่งที่อ้างถึงจากประวัติการสนทนา
+- ถ้าคำถามสมบูรณ์อยู่แล้ว ให้คัดลอกมาตรง ๆ ห้ามแต่งเติม
+  การเขียนใหม่ทุกครั้งโดยไม่จำเป็นจะทำให้คำถามที่ดีอยู่แล้วเพี้ยน
+
+ถ้าคำถามเอ่ยถึงแผนการเรียน (แผนโปรเจกต์ / แผนสหกิจ-ต่างประเทศ) ให้ใส่ entities.plan
+เป็น "PROJECT" หรือ "CO-OP" — สำคัญมากเพราะสองแผนมีหน่วยกิตคนละแบบ
+
+needs_image = true เมื่อการตอบด้วยรูปจะดีกว่าข้อความ เช่น ถามแผนการเรียนตลอดหลักสูตร
+หรือถามถึงอาจารย์คนหนึ่งโดยเฉพาะ"""
+
+
+@lru_cache(maxsize=1)
+def program_list() -> str:
+    if not DB_PATH.exists():
+        return "(ยังไม่มีฐานข้อมูล)"
+    con = sqlite3.connect(DB_PATH)
+    try:
+        rows = con.execute("SELECT program_id, name, total_credits FROM programs ORDER BY program_id").fetchall()
+    finally:
+        con.close()
+    return "\n".join(
+        f"  - {pid} : {name}" + (f" ({cr} หน่วยกิต)" if cr else "")
+        for pid, name, cr in rows)
+
+
+def _client():
+    try:
+        from dotenv import load_dotenv
+        load_dotenv(ROOT / ".env")
+    except ImportError:
+        pass
+    key = os.getenv("GEMINI_API_KEY")
+    if not key:
+        return None, None
+    from google import genai
+    from google.genai import types
+    return genai.Client(api_key=key), types
+
+
+def analyze(query: str, history: list[dict] | None = None,
+            model: str | None = None) -> dict:
+    """
+    history: [{"role": "user"|"assistant", "text": "..."}] เรียงเก่า→ใหม่
+    คืน dict ตาม SCHEMA เสมอ ถ้าเรียก LLM ไม่ได้จะถอยไปเส้น VECTOR ซึ่งปลอดภัยที่สุด
+    """
+    from app.router.fastpath import route as fast_route
+
+    # คำถามที่อ้างถึงบทสนทนาก่อนหน้าต้องให้ LLM เขียนใหม่ ใช้กฎตัดสินเองไม่ได้
+    # แต่ถ้าคำถามสมบูรณ์ในตัวเอง ก็ใช้ fast path ได้แม้จะอยู่กลางบทสนทนา
+    context_dependent = bool(re.search(
+        r"(แล้ว|ล่ะ|ละ|อันนั้น|อันนี้|ตัวนั้น|เมื่อกี้|ข้างบน|ที่บอก|อีกอัน|ของนั้น)", query))
+    quick = fast_route(query)
+    if quick and not (history and context_dependent):
+        quick.setdefault("sub_queries", [])
+        quick.setdefault("reason", quick.get("decided_by", ""))
+        return quick
+
+    client, types = _client()
+    if client is None:
+        return {"standalone_query": query, "route": "VECTOR", "intent": "program",
+                "program_filter": [], "entities": {}, "needs_image": False,
+                "sub_queries": [], "confidence": 0.3,
+                "decided_by": "ไม่มี API key — ถอยไปเส้น VECTOR"}
+
+    model = model or os.getenv("GEMINI_MODEL_ROUTER", "gemini-3.5-flash-lite")
+    convo = ""
+    if history:
+        recent = history[-MAX_HISTORY * 2:]
+        convo = "ประวัติการสนทนาล่าสุด:\n" + "\n".join(
+            f"  {'ผู้ใช้' if h['role'] == 'user' else 'บอต'}: {h['text'][:200]}" for h in recent) + "\n\n"
+
+    try:
+        cfg = types.GenerateContentConfig(
+            system_instruction=INSTRUCTION.format(programs=program_list()),
+            temperature=0.0, max_output_tokens=600,
+            response_mime_type="application/json", response_schema=SCHEMA,
+            automatic_function_calling={"disable": True},
+        )
+        resp = client.models.generate_content(
+            model=model, contents=f"{convo}คำถามล่าสุด: {query}", config=cfg)
+        data = json.loads(resp.text)
+    except Exception as exc:  # noqa: BLE001
+        return {"standalone_query": query, "route": "VECTOR", "intent": "program",
+                "program_filter": [], "entities": {}, "needs_image": False,
+                "sub_queries": [], "confidence": 0.3,
+                "decided_by": f"router ล้มเหลว ({str(exc).splitlines()[0][:60]}) — ถอยไป VECTOR"}
+
+    data.setdefault("entities", {})
+    data.setdefault("sub_queries", [])
+    data.setdefault("needs_image", False)
+    data["decided_by"] = f"llm:{model}"
+    return data
+
+
+def main() -> None:
+    if len(sys.argv) < 2:
+        tests = [
+            "จบไปทำงานอะไรได้บ้าง",
+            "หลักสูตร 2569 กับหลักสูตรควบ 2 ปริญญา ต่างกันยังไง",
+            "TCAS ปีนี้เปิดรอบไหนบ้าง",
+            "อยากดูแผนการเรียนตลอด 4 ปี",
+            "ป.โท ต้องทำวิทยานิพนธ์ไหม",
+        ]
+    else:
+        tests = [sys.argv[1]]
+
+    for q in tests:
+        r = analyze(q)
+        print(f"\n❓ {q}")
+        print(f"   เส้นทาง : {r['route']}  ·  intent: {r['intent']}  ·  มั่นใจ {r['confidence']}")
+        print(f"   หลักสูตร: {r['program_filter'] or '(ไม่เจาะจง)'}")
+        if r["standalone_query"] != q:
+            print(f"   เขียนใหม่: {r['standalone_query']}")
+        if r.get("sub_queries"):
+            for s in r["sub_queries"]:
+                print(f"     ↳ {s}")
+        if r.get("needs_image"):
+            print("   ต้องส่งรูปประกอบ")
+        print(f"   ตัดสินโดย: {r['decided_by']}")
+
+
+if __name__ == "__main__":
+    main()
