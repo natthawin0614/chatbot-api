@@ -35,6 +35,10 @@ GREETING_RE = re.compile(
 LIVE_RE = re.compile(r"(tcas\s*\d*|ปีนี้|ปี\s*25\d\d|รอบ\s*[1-4]|ล่าสุด|เปิดรับเมื่อไหร่|ปิดรับ)",
                      re.IGNORECASE)
 
+# คำที่บอกว่าอยากดูทุกภาคเรียน ไม่ใช่เทอมเดียว
+FULL_PLAN_RE = re.compile(
+    r"(ตลอด|ทั้งหมด|ทั้งหลักสูตร|ทุกเทอม|ทุกภาค|ทุกปี|ทุกชั้นปี|ครบ\s*[4๔]\s*ปี|[4๔]\s*ปี|สี่ปี|ผังหลักสูตร)")
+
 # แผนการเรียนเป็นทางเลือกที่แยกกันชัดเจน ถ้าไม่จับจะรวมหน่วยกิตของทั้งสองแผนเข้าด้วยกัน
 PLAN_HINTS = {
     "CO-OP": ["co-op", "coop", "สหกิจ", "ฝึกงานต่างประเทศ", "ไปต่างประเทศ", "abroad", "แผน 2", "plan 2"],
@@ -113,6 +117,18 @@ def route(query: str) -> dict | None:
                 "program_filter": detect_program(q), "needs_image": False,
                 "confidence": 0.99, "decided_by": "fastpath:พบรหัสวิชา 8 หลัก"}
 
+    # ขอแผนการเรียนทั้งหลักสูตร + ระบุหลักสูตร = ดึงทุกภาคเรียนจากตาราง พร้อมรูปผังหลักสูตร
+    # ต้องเช็กก่อน LIVE_RE เพราะ "หลักสูตร 2569 ตลอด 4 ปี" มีคำว่า "ปี" กับเลขปีปนอยู่
+    progs = detect_program(q)
+    if progs and not detect_semester(q) and FULL_PLAN_RE.search(q) \
+            and re.search(r"(เรียน|วิชา|หน่วยกิต|ผัง)", q):
+        return {"route": "SQL", "intent": "course", "standalone_query": q,
+                "entities": {"course_codes": [], "person_names": [], "semester": "ALL",
+                             "plan": detect_plan(q)},
+                "program_filter": progs, "needs_image": True,
+                "confidence": 0.9,
+                "decided_by": f"fastpath:แผนการเรียนทั้งหลักสูตร {progs[0]}"}
+
     if LIVE_RE.search(q):
         return None      # เรื่องรับสมัครเปลี่ยนทุกปี ให้ LLM ตัดสินว่าต้องดึงสดไหม
 
@@ -147,6 +163,8 @@ def main() -> None:
         "จบไปทำงานอะไรได้บ้าง",
         "TCAS ปีนี้เปิดรอบไหนบ้าง",
         "หลักสูตรควบ 2 ปริญญาต่างจากปกติยังไง",
+        "อยากดูแผนการเรียนตลอด 4 ปี หลักสูตร 2 ปริญญา",
+        "หลักสูตร 2569 เรียนวิชาอะไรบ้างทั้งหมด",
     ]
     print(f"{'คำถาม':<44}{'เส้นทาง':<16}เหตุผล")
     print("─" * 96)
