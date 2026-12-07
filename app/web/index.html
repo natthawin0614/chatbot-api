@@ -106,6 +106,12 @@ body{background:var(--navy);color:var(--white);font-family:var(--font-main);
 .srcs{margin-top:7px;font-size:11.5px;color:var(--grey-dim);line-height:1.6}
 .srcs a{color:var(--teal)}
 .srcs div{overflow-wrap:anywhere}
+.r-CLARIFY{color:#facc15}
+.clarify-opts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.clarify-opt{background:var(--navy-mid);border:1px solid var(--orange);color:var(--white);
+  border-radius:99px;padding:7px 14px;font:inherit;font-size:13px;cursor:pointer}
+.clarify-opt:hover{background:var(--orange-pale)}
+.clarify-opts.used .clarify-opt{opacity:.45;cursor:default;border-color:var(--navy-border)}
 .status-line{font-size:12px;color:var(--grey);font-style:italic}
 
 .quick-bar{display:flex;gap:8px;padding:11px 20px;border-top:1px solid var(--navy-border);
@@ -247,7 +253,8 @@ function inline(s){
 }
 // แปลง Markdown เท่าที่บอตใช้จริง — ตาราง หัวข้อ ตัวหนา รายการ
 function md(src){
-  const lines = esc(src).split('\n');
+  // โมเดลชอบใช้ <br> ขึ้นบรรทัดในเซลล์ตาราง — คืนให้เป็นแท็กจริงหลัง escape แล้ว
+  const lines = esc(src).replace(/&lt;br\s*\/?&gt;/gi, '<br>').split('\n');
   let out = '', i = 0;
   while (i < lines.length){
     if (/^\s*\|/.test(lines[i]) && /^\s*\|[\s:|-]+\|\s*$/.test(lines[i+1]||'')){
@@ -298,10 +305,15 @@ async function ask(text){
   document.body.classList.add('loading');
   controller = new AbortController();
 
-  let answer = '', meta = null, finished = null, gotFirst = false;
+  let answer = '', meta = null, finished = null, gotFirst = false, options = [];
 
   const render = (withCursor) => {
     let html = md(answer) + (withCursor ? '<span class="cursor"></span>' : '');
+    if (options.length){
+      html += '<div class="clarify-opts">' + options.map(o =>
+        `<button class="clarify-opt" data-q="${esc(o).replace(/"/g,'&quot;')}">${esc(o)}</button>`
+      ).join('') + '</div>';
+    }
     if (finished){
       const imgs = finished.images || [];
       if (imgs.length){
@@ -360,6 +372,7 @@ async function ask(text){
           if (!gotFirst){ gotFirst = true; bubble.innerHTML = ''; }
           answer += ev.text; render(true);
         }
+        else if (ev.type === 'clarify'){ options = ev.options || []; render(false); }
         else if (ev.type === 'done'){ finished = ev; render(false); }
         else if (ev.type === 'error'){ answer += '\n\n(' + ev.text + ')'; render(false); }
       }
@@ -374,6 +387,15 @@ async function ask(text){
     input.focus();
   }
 }
+
+// ปุ่มตัวเลือกตอนบอตถามกลับ — กดแล้วส่งเป็นข้อความถัดไป และปิดปุ่มชุดนั้นกันกดซ้ำ
+box.addEventListener('click', e => {
+  const b = e.target.closest('.clarify-opt');
+  const group = b && b.closest('.clarify-opts');
+  if (!b || controller || group.classList.contains('used')) return;
+  group.classList.add('used');
+  ask(b.dataset.q);
+});
 
 sendBtn.onclick = () => { const t = input.value.trim(); if (t){ input.value=''; input.style.height='auto'; ask(t); } };
 stopBtn.onclick = () => controller && controller.abort();

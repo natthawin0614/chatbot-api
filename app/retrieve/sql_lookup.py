@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 import sys
 from pathlib import Path
@@ -37,6 +38,76 @@ def find_course(code: str) -> list[dict]:
             FROM courses c LEFT JOIN programs p USING(program_id)
             WHERE c.code = ? ORDER BY c.verified DESC, c.program_id""", (code,)).fetchall()
     return [dict(r) for r in rows]
+
+
+_NAME_STOP = {"AND", "THE", "FOR", "WITH", "TO", "OF", "IN", "ON", "A",
+              "วิชา", "รายวิชา", "เรียน", "เทอม"}
+# ทะเบียนเก็บชื่อวิชาปนกันสองแบบ: ย่อจากผังหลักสูตร ("INTRO IOT") และเต็มจากเอกสาร
+# ("INTRODUCTION TO INTERNET OF THINGS") — ขยายคำที่เจอบ่อยให้จับได้ทั้งสองแบบ
+_NAME_ALIASES = {"INTERNET OF THINGS": "IOT", "INTRODUCTION": "INTRO",
+                 "LABORATORY": "LAB", "ARTIFICIAL INTELLIGENCE": "AI",
+                 # หลักสูตร 2569 มีแต่ชื่ออังกฤษ ถามเป็นไทยจึงต้องแปลงคำที่เจอบ่อย
+                 "แคลคูลัส": "CALCULUS", "ฟิสิกส์": "PHYSICS PHYS", "คณิตศาสตร์": "MATH",
+                 "ภาษาอังกฤษ": "ENGLISH ENG", "โปรแกรมมิ่ง": "PROGRAMMING PROG",
+                 "การเขียนโปรแกรม": "PROGRAMMING PROG", "สหกิจ": "CO-OP COOP",
+                 "โครงงาน": "PROJECT", "ไอโอที": "IOT", "วงจร": "CIRCUIT CIRCUITS",
+                 "ไฟฟ้า": "ELECTRICAL ELEC", "ดิจิทัล": "DIGITAL", "เครือข่าย": "NETWORK NETWORKS",
+                 "ฐานข้อมูล": "DATABASE", "ความปลอดภัย": "SECURITY", "ไร้สาย": "WIRELESS"}
+
+
+def find_course_by_name(name: str, limit: int = 8) -> list[dict]:
+    """
+    หาวิชาจากชื่อ (ไทยหรืออังกฤษ ย่อหรือเต็ม) — ให้คะแนนตามจำนวนคำที่ตรง
+    ต้องตรงอย่างน้อยครึ่งหนึ่งของคำค้น กันชื่อที่บังเอิญมีคำว่า "SYSTEM" เหมือนกันมาปน
+    """
+    split = lambda s: [w for w in re.split(r"[\s,()/-]+", s)  # noqa: E731
+                       if (len(w) >= 2 or w.isdigit()) and w not in _NAME_STOP]
+    q = name.upper()
+    original = split(q)
+    for full, short in _NAME_ALIASES.items():
+        if full in q:
+            q += " " + short
+    words = split(q)
+    if not words:
+        return []
+    with _con() as con:
+        rows = [dict(r) for r in con.execute("""
+            SELECT c.*, p.name AS program_name
+            FROM courses c LEFT JOIN programs p USING(program_id)""")]
+    # เกณฑ์คิดจากคำที่ผู้ใช้พิมพ์จริง ไม่นับคำย่อที่เติมเข้าไป ไม่งั้นชื่อย่อจะไม่ผ่านเกณฑ์
+    need = max(1, (len(set(original)) + 1) // 2)
+    scored = []
+    for r in rows:
+        hay = f" {(r['name_en'] or '').upper()} {r['name_th'] or ''} "
+        hay_words = set(re.split(r"[\s,()/-]+", hay))
+        # คำภาษาอังกฤษต้องตรงทั้งคำ ("AI" ไม่ควรตรง "AIOT") ภาษาไทยไม่มีเว้นวรรคจึงใช้ substring
+        score = sum(1 for w in set(words)
+                    if (w in hay_words if w.isascii() else w in hay))
+        if score >= need:
+            scored.append((score, r))
+    scored.sort(key=lambda x: (-x[0], -(x[1]["verified"] or 0), x[1]["program_id"] or ""))
+    out, seen = [], set()
+    for _, r in scored:   # ทะเบียนมีแถวซ้ำ (รหัส+หลักสูตรเดียวกันจากหลายแหล่ง) เก็บแถวแรกพอ
+        key = (r["code"], r["program_id"])
+        if key not in seen:
+            seen.add(key)
+            out.append(r)
+        if len(out) >= limit:
+            break
+    return out
+
+
+def plan_courses(program_id: str) -> dict[str, list[dict]]:
+    """วิชาที่ต่างกันตามแผนการเรียน (เช่น แผนโครงงาน vs สหกิจ) แยกตามแผน"""
+    with _con() as con:
+        rows = [dict(r) for r in con.execute("""
+            SELECT plan, semester, code, name_en, name_th, credits, choice_group
+            FROM courses WHERE program_id = ? AND plan IS NOT NULL AND plan != ''
+            ORDER BY plan, semester""", (program_id,))]
+    out: dict[str, list[dict]] = {}
+    for r in rows:
+        out.setdefault(r["plan"], []).append(r)
+    return out
 
 
 def semester_plan(program_id: str, semester: str, plan: str | None = None) -> dict:
@@ -93,14 +164,28 @@ def program_info(program_id: str) -> dict | None:
 
 
 def find_person(name: str) -> list[dict]:
-    """ค้นอาจารย์จากชื่อบางส่วน ไทยหรืออังกฤษก็ได้ พร้อมรูปสำหรับส่งกลับ"""
-    like = f"%{name}%"
+    """
+    ค้นอาจารย์จากชื่อบางส่วน ไทยหรืออังกฤษก็ได้ พร้อมรูปสำหรับส่งกลับ
+
+    ลองชื่อเต็มก่อน ถ้าไม่เจอค่อยตัดคำนำหน้าแล้วใช้แค่ชื่อต้น — router มักส่งมาทั้ง
+    "ผศ. ดร. สุธีรา พันธ์ธีรานุรักษ์" ที่เว้นวรรคหรือสะกดนามสกุลไม่ตรงทะเบียนเป๊ะ
+    """
+    core = re.sub(r"^((นางสาว|น\.ส|ศ|รศ|ผศ|อ|ดร|นาย|นาง|อาจารย์|Asst|Assoc|Prof|Dr)\.?\s*)+",
+                  "", name.strip(), flags=re.IGNORECASE)
+    tries = [name.strip()] + ([core.split()[0]] if core.split() else [])
+    rows = []
     with _con() as con:
-        rows = con.execute("""
-            SELECT p.*, a.path AS photo_path, a.caption AS photo_caption
-            FROM people p LEFT JOIN assets a ON a.person_id = p.id
-            WHERE p.name_th LIKE ? OR p.name_en LIKE ?
-            ORDER BY p.name_th""", (like, like)).fetchall()
+        for t in tries:
+            if len(t) < 2:
+                continue
+            like = f"%{t}%"
+            rows = con.execute("""
+                SELECT p.*, a.path AS photo_path, a.caption AS photo_caption
+                FROM people p LEFT JOIN assets a ON a.person_id = p.id
+                WHERE p.name_th LIKE ? OR p.name_en LIKE ?
+                ORDER BY p.name_th""", (like, like)).fetchall()
+            if rows:
+                break
     out = []
     for r in rows:
         d = dict(r)
@@ -116,6 +201,20 @@ def people_by_dept(dept: str) -> list[dict]:
             "SELECT name_th, name_en, title, email, photo FROM people WHERE dept = ? ORDER BY name_th",
             (dept,)).fetchall()
     return [dict(r) for r in rows]
+
+
+def all_people() -> list[dict]:
+    """ทะเบียนอาจารย์และบุคลากรทั้งหมด เรียงตามสังกัด แล้วตามชื่อ"""
+    with _con() as con:
+        rows = con.execute(
+            "SELECT name_th, name_en, title, email, dept, expertise FROM people "
+            "ORDER BY COALESCE(dept, 'zz'), name_th").fetchall()
+    out = []
+    for r in rows:
+        d = dict(r)
+        d["expertise"] = json.loads(d["expertise"] or "[]")
+        out.append(d)
+    return out
 
 
 def _print(obj) -> None:

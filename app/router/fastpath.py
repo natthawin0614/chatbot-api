@@ -26,14 +26,47 @@ DB_PATH = ROOT / "store" / "iote.db"
 COURSE_CODE_RE = re.compile(r"(?<!\d)(\d{8})(?!\d)")
 SEMESTER_RE = re.compile(r"(?:ปี\s*)?(\d)\s*[/]\s*(\d)|เทอม\s*(\d)\s*ปี\s*(\d)")
 
+# ภาษาไทยไม่มีเว้นวรรค ใช้ \b ไม่ได้ — "ขอบคุณครับ" ไม่มีขอบคำระหว่าง ณ กับ ค
+# จึงใช้ \b เฉพาะคำภาษาอังกฤษ (ไม่งั้น "hi" จะไปจับ "history")
 GREETING_RE = re.compile(
-    r"^\s*(สวัสดี|หวัดดี|ดีครับ|ดีค่ะ|hello|hi|hey|ขอบคุณ|thank|บาย|bye|"
-    r"คุณคือใคร|เธอคือใคร|คุณชื่ออะไร|ทำอะไรได้บ้าง|ช่วยอะไรได้)\b",
+    r"^\s*(?:(สวัสดี|หวัดดี|ดีครับ|ดีค่ะ|ดีจ้า|ขอบคุณ|ขอบใจ|บาย|"
+    r"คุณคือใคร|เธอคือใคร|คุณชื่ออะไร|ทำอะไรได้บ้าง|ช่วยอะไรได้)"
+    r"|(hello|hi|hey|thanks?|bye)\b)",
     re.IGNORECASE)
 
 # คำที่บอกว่าต้องดึงข้อมูลสดจากภายนอก เพราะเปลี่ยนทุกปีและไม่ได้อยู่ในเอกสารเรา
-LIVE_RE = re.compile(r"(tcas\s*\d*|ปีนี้|ปี\s*25\d\d|รอบ\s*[1-4]|ล่าสุด|เปิดรับเมื่อไหร่|ปิดรับ)",
+# (เดิมมี "ปี 25xx" ด้วย ทำให้ "หลักสูตรปี 2569 กี่หน่วยกิต" ต้องไปรอ LLM — ปีของหลักสูตรไม่ใช่ข้อมูลสด)
+LIVE_RE = re.compile(r"(tcas\s*\d*|ปีนี้|รอบ\s*[1-4]|ล่าสุด|เปิดรับเมื่อไหร่|ปิดรับ|รับกี่คน)",
                      re.IGNORECASE)
+
+COMPARE_RE = re.compile(r"(ต่างกัน|ต่างจาก|แตกต่าง|เทียบ|ดีกว่า|ทับกับ|ทับซ้อน|ซ้ำกับ|เหมือนกับ|คล้าย|วิศวะ\s*คอม|วิศวกรรมคอม|\bIT\b|\bCS\b|วิทยาการคอม|ไอที|หรือ.{0,20}ดี|\bvs\b)", re.IGNORECASE)
+
+# ถามรายชื่ออาจารย์ทั้งหมด ไม่ได้เจาะจงคนใดคนหนึ่ง — ต้องดึงทั้งทะเบียน ไม่ใช่ค้นตามชื่อ
+# รวมคำที่พิมพ์ผิดบ่อย ("อาจาร์", "อาจารร์") ไว้ด้วย
+PEOPLE_LIST_RE = re.compile(
+    r"(อาจาร[ย์]*|อาจาร์|ผู้สอน|บุคลากร|staff|lecturer|professor).{0,40}?"
+    r"(ใครบ้าง|มีใคร|กี่คน|ทั้งหมด|รายชื่อ|ทุกคน)"
+    r"|(รายชื่อ|ทำเนียบ).{0,10}?(อาจาร|บุคลากร)",
+    re.IGNORECASE)
+
+# ขอดูภาพผังหลักสูตร / แผนการเรียนทั้งหลักสูตร (ไม่ใช่ถามวิชาเทอมใดเทอมหนึ่ง)
+WANTS_MAP_RE = re.compile(
+    r"(ผังหลักสูตร|ผังการเรียน|ขอดู.{0,12}(แผน|ผัง|หลักสูตร)|"
+    r"แผนการเรียน.{0,6}(ตลอด|ทั้งหมด|ทั้งหลักสูตร|4\s*ปี|สี่ปี)|รูป.{0,4}(หลักสูตร|แผนการเรียน))")
+
+# ถามหน่วยกิตรวมทั้งหลักสูตร หรือเรียนกี่ปี
+TOTAL_CREDITS_RE = re.compile(r"(กี่หน่วยกิต|หน่วยกิตรวม|หน่วยกิตทั้งหมด|เรียนกี่ปี)")
+
+# ถามเรื่องอาชีพหลังจบ — แต่ละหลักสูตรต่างกัน (เช่น ควบ 2 ปริญญามีสายฟิสิกส์ด้วย)
+# ถามเรื่อง "แผน" ของหลักสูตร (วิชาต่างกันตามแผน อยู่ในทะเบียน) — ไม่รวม "สหกิจไปกี่เดือน" ที่ต้องค้นเอกสาร
+PLAN_RE = re.compile(r"(แผน\s*(สหกิจ|co-?op|โครงงาน|โปรเจ|[12])|แผนการเรียน.{0,15}(ต่าง|เลือก|มีกี่|มีอะไร)"
+                     r"|(สหกิจ|co-?op|โปรเจ\S*|โครงงาน).{0,20}(ต่างกัน|ต่างจาก|เลือก|หรือ))",
+                     re.IGNORECASE)
+# "วิชา IoT Lab ..." / "วิชาแคลคูลัส 1 ..." — ชื่อวิชาต่อจากคำว่าวิชา
+COURSE_NAME_RE = re.compile(
+    r"วิชา\s*([A-Za-z][A-Za-z0-9&\- ]{1,50}?|[ก-๙]+(?:\s*\d)?)\s*(?=$|[ก-๙?]|กี่|เรียน|คือ|มี)")
+
+CAREER_RE = re.compile(r"(จบไป|จบแล้ว|อาชีพ|ทำงานอะไร|ทำงานที่ไหน|สายงาน|งานอะไร)")
 
 # แผนการเรียนเป็นทางเลือกที่แยกกันชัดเจน ถ้าไม่จับจะรวมหน่วยกิตของทั้งสองแผนเข้าด้วยกัน
 PLAN_HINTS = {
@@ -41,14 +74,23 @@ PLAN_HINTS = {
     "PROJECT": ["project", "โปรเจกต์", "โปรเจ็ค", "ปริญญานิพนธ์", "แผน 1", "plan 1"],
 }
 
-PROGRAM_HINTS = {
-    "iot_bachelor_2569": ["2569", "หลักสูตรใหม่", "ปัจจุบัน"],
-    "iot_bachelor_2565": ["2565"],
-    "dual_degree_2569": ["สองปริญญา", "2 ปริญญา", "ควบ", "dual", "ฟิสิกส์"],
-    "dual_degree_2566": ["2566"],
-    "cs_iot_cont_2569": ["ต่อเนื่อง", "คอมพิวเตอร์และไอโอที"],
-    "grad_aiot_2568": ["ป.โท", "ปริญญาโท", "ป.เอก", "ปริญญาเอก", "ปร.ด", "วศ.ม", "ดุษฎี", "มหาบัณฑิต"],
+# หลักสูตรระบุด้วย "ตระกูล" + "ปี" — เดิมให้ปีเป็นคำใบ้ของ ป.ตรีปกติ
+# ทำให้ "ควบ 2 ปริญญา 2569" ได้ ป.ตรีปกติมาเป็นอันดับแรก แล้วตอบผิดหลักสูตร
+PROGRAM_FAMILIES = {
+    "dual": ["สองปริญญา", "2 ปริญญา", "ควบ", "dual", "ฟิสิกส์"],
+    "cont": ["ต่อเนื่อง", "คอมพิวเตอร์และไอโอที"],
+    "grad": ["ป.โท", "ปริญญาโท", "ป.เอก", "ปริญญาเอก", "ปร.ด", "วศ.ม", "ดุษฎี", "มหาบัณฑิต"],
+    "bachelor": ["หลักสูตรปกติ", "ป.ตรีปกติ", "หลักสูตรใหม่", "ปัจจุบัน"],
 }
+PROGRAM_BY_YEAR = {   # (ตระกูล, ปี) → program_id
+    ("bachelor", "2569"): "iot_bachelor_2569", ("bachelor", "2565"): "iot_bachelor_2565",
+    ("dual", "2569"): "dual_degree_2569", ("dual", "2566"): "dual_degree_2566",
+    ("cont", "2569"): "cs_iot_cont_2569", ("grad", "2568"): "grad_aiot_2568",
+}
+LATEST = {"bachelor": "iot_bachelor_2569", "dual": "dual_degree_2569",
+          "cont": "cs_iot_cont_2569", "grad": "grad_aiot_2568"}
+# เผื่อโค้ดอื่นอ้างถึงชื่อเดิม (README บอกให้แก้ที่นี่เวลาเพิ่มหลักสูตร)
+PROGRAM_HINTS = PROGRAM_FAMILIES
 
 
 @lru_cache(maxsize=1)
@@ -63,7 +105,8 @@ def known_person_names() -> tuple[str, ...]:
         con.close()
     names = []
     for (n,) in rows:
-        core = re.sub(r"^(ศ|รศ|ผศ|อ|ดร|นาย|นาง|นางสาว|น\.ส)\.?\s*", "", n or "")
+        # "นางสาว" ต้องมาก่อน "นาง" ไม่งั้นจับแค่ "นาง" แล้วเหลือ "สาวสายสุดา..." เป็นชื่อ
+        core = re.sub(r"^(นางสาว|น\.ส|ศ|รศ|ผศ|อ|ดร|นาย|นาง)\.?\s*", "", n or "")
         core = re.sub(r"^(ดร)\.?\s*", "", core).strip()
         first = core.split()[0] if core.split() else ""
         if len(first) >= 3:
@@ -72,9 +115,29 @@ def known_person_names() -> tuple[str, ...]:
 
 
 def detect_program(text: str) -> list[str]:
+    """
+    หาว่าคำถามพูดถึงหลักสูตรไหน
+      "ควบ 2 ปริญญา"      → ตระกูล dual ไม่บอกปี → ฉบับล่าสุด dual_degree_2569
+      "ควบ 2566"          → dual + ปี 2566       → dual_degree_2566
+      "หลักสูตร 2569"      → บอกแค่ปี             → ป.ตรีปกติของปีนั้น
+      "2566"              → ปีที่ ป.ตรีปกติไม่มี    → หลักสูตรใดก็ได้ที่ใช้ปีนั้น
+    """
     low = text.lower()
-    return [pid for pid, hints in PROGRAM_HINTS.items()
-            if any(h.lower() in low for h in hints)]
+    fams = [f for f, hints in PROGRAM_FAMILIES.items() if any(h.lower() in low for h in hints)]
+    years = [y for y in re.findall(r"25[5-7]\d", text)]
+    out: list[str] = []
+    if fams:
+        for f in fams:
+            pid = next((PROGRAM_BY_YEAR[(f, y)] for y in years if (f, y) in PROGRAM_BY_YEAR),
+                       LATEST[f])
+            out.append(pid)
+    else:
+        for y in years:
+            pid = PROGRAM_BY_YEAR.get(("bachelor", y)) or next(
+                (p for (f, yy), p in PROGRAM_BY_YEAR.items() if yy == y), None)
+            if pid:
+                out.append(pid)
+    return list(dict.fromkeys(out))
 
 
 def detect_plan(text: str) -> str | None:
@@ -100,7 +163,8 @@ def route(query: str) -> dict | None:
     if not q:
         return None
 
-    if GREETING_RE.match(q) and len(q) < 60:
+    # ทักทายสั้น ๆ เท่านั้น — "สวัสดีครับ วิชา 01236611 กี่หน่วยกิต" ต้องไปตอบคำถาม ไม่ใช่ทักกลับ
+    if GREETING_RE.match(q) and len(q) < 30 and not COURSE_CODE_RE.search(q):
         return {"route": "NO_RETRIEVAL", "intent": "smalltalk", "standalone_query": q,
                 "entities": {}, "program_filter": [], "needs_image": False,
                 "confidence": 0.95, "decided_by": "fastpath:ทักทาย"}
@@ -116,6 +180,9 @@ def route(query: str) -> dict | None:
     if LIVE_RE.search(q):
         return None      # เรื่องรับสมัครเปลี่ยนทุกปี ให้ LLM ตัดสินว่าต้องดึงสดไหม
 
+    if COMPARE_RE.search(q) and not PLAN_RE.search(q):   # เทียบแผนในหลักสูตรเดียว ทะเบียนตอบได้
+        return None      # คำถามเชิงเทียบต้องให้ LLM แตกเป็นคำถามย่อย (เส้น MULTI)
+
     # ระบุทั้งภาคเรียนและหลักสูตร = query ตารางได้ตรง ๆ ไม่ต้องตีความอะไรเพิ่ม
     sem = detect_semester(q)
     progs = detect_program(q)
@@ -128,12 +195,60 @@ def route(query: str) -> dict | None:
                 "decided_by": f"fastpath:ระบุเทอม {sem} + หลักสูตร {progs[0]}"}
 
     hit = [n for n in known_person_names() if n in q]
-    if hit and re.search(r"(อีเมล|email|ติดต่อ|เบอร์|สอน|วิจัย|เชี่ยวชาญ|เป็นใคร|ตำแหน่ง)", q):
+    if not hit and PEOPLE_LIST_RE.search(q):
+        return {"route": "SQL", "intent": "people", "standalone_query": q,
+                "entities": {"course_codes": [], "person_names": [], "semester": None},
+                "program_filter": [], "needs_image": False,
+                "confidence": 0.9, "decided_by": "fastpath:ถามรายชื่ออาจารย์ทั้งหมด"}
+
+    # เอ่ยชื่ออาจารย์ในทะเบียน = ถามเรื่องคนนั้น ไม่ว่าจะถามอีเมล หน้าตา หรือ "รู้จักไหม"
+    # เดิมต้องมีคำอย่าง "อีเมล/เชี่ยวชาญ" ด้วย ทำให้ "หน้าตาเป็นไง" หลุดไปให้ LLM แล้วถูกปฏิเสธ
+    if hit:
         return {"route": "SQL", "intent": "people", "standalone_query": q,
                 "entities": {"course_codes": [], "person_names": hit[:3],
                              "semester": None},
                 "program_filter": [], "needs_image": True,
                 "confidence": 0.9, "decided_by": f"fastpath:พบชื่ออาจารย์ '{hit[0]}'"}
+
+    # ── คำถามที่เจอบ่อยแต่เดิมต้องรอ LLM 3-9 วิ ──────────────────────
+    # ถ้าไม่ระบุหลักสูตร program_filter จะว่าง แล้วระบบถามกลับเอง (clarify.py)
+    plan = detect_plan(q)
+    m = COURSE_NAME_RE.search(q)
+    if m and not codes:
+        from app.retrieve.sql_lookup import find_course_by_name
+        cname = m.group(1).strip()
+        if find_course_by_name(cname, limit=1):   # ยืนยันว่ามีวิชานี้จริงก่อน ไม่งั้นให้ LLM ตีความ
+            return {"route": "SQL", "intent": "course", "standalone_query": q,
+                    "entities": {"course_codes": [], "course_names": [cname],
+                                 "person_names": [], "semester": None},
+                    "program_filter": progs, "needs_image": False,
+                    "confidence": 0.85, "decided_by": f"fastpath:ชื่อวิชา '{cname}'"}
+
+    if PLAN_RE.search(q):
+        return {"route": "SQL", "intent": "program", "standalone_query": q,
+                "entities": {"course_codes": [], "person_names": [], "semester": None,
+                             "plan": None},
+                "program_filter": progs, "needs_image": False,
+                "confidence": 0.85, "decided_by": "fastpath:ถามแผนการเรียน"}
+
+    if WANTS_MAP_RE.search(q):
+        return {"route": "SQL", "intent": "program", "standalone_query": q,
+                "entities": {"course_codes": [], "person_names": [], "semester": None,
+                             "plan": plan},
+                "program_filter": progs, "needs_image": True,
+                "confidence": 0.9, "decided_by": "fastpath:ขอดูผังหลักสูตร"}
+
+    if TOTAL_CREDITS_RE.search(q) and not sem:
+        return {"route": "SQL", "intent": "program", "standalone_query": q,
+                "entities": {"course_codes": [], "person_names": [], "semester": None,
+                             "plan": plan},
+                "program_filter": progs, "needs_image": False,
+                "confidence": 0.9, "decided_by": "fastpath:ถามหน่วยกิตรวม"}
+
+    if CAREER_RE.search(q):
+        return {"route": "VECTOR", "intent": "career", "standalone_query": q,
+                "entities": {}, "program_filter": progs, "needs_image": False,
+                "confidence": 0.85, "decided_by": "fastpath:ถามเรื่องอาชีพ"}
 
     return None
 

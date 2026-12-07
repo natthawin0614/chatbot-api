@@ -14,6 +14,7 @@ from __future__ import annotations
 import os
 import sys
 import uuid
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
@@ -34,16 +35,31 @@ try:
 except ImportError:
     pass
 
-app = FastAPI(title="IoTE Chatbot")
-
-
-@app.on_event("startup")
-def warm_up() -> None:
-    """โหลดโมเดลและดัชนีตอนสตาร์ท ผู้ใช้คนแรกจะได้ไม่ต้องรอ"""
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """โหลดโมเดลและดัชนีตอนสตาร์ท ผู้ใช้คนแรกจะได้ไม่ต้องรอ
+    (ใช้ lifespan แทน @app.on_event("startup") ที่ FastAPI เลิกแนะนำแล้ว)"""
     print("กำลังโหลดโมเดลค้นหา...")
     from app.retrieve.hybrid import _load
     _load()
+    # สร้าง client ของ Gemini ไว้ก่อน คำถามแรกจะได้ไม่เสียเวลาเปิดการเชื่อมต่อ
+    from app.llm import answer_client, fast_client
+    fast_client()
+    answer_client()
     print("พร้อมใช้งานที่ http://localhost:%s" % os.getenv("PORT", "8000"))
+    yield
+
+
+app = FastAPI(title="IoTE Chatbot", lifespan=lifespan,
+              description="API แชตบอตภาควิชา IoTE สจล. — ดูวิธีเรียกใน DEPLOY.md หรือ /docs")
+
+# ให้เว็บหน้าบ้านที่อยู่คนละโดเมนเรียก API ได้ (เช่น เพื่อนทำหน้าเว็บแยกด้วย React)
+# ตั้งใน .env: ALLOWED_ORIGINS=https://a.com,https://b.com  หรือ * ให้ทุกที่เรียกได้
+_origins = [o.strip() for o in os.getenv("ALLOWED_ORIGINS", "").split(",") if o.strip()]
+if _origins:
+    from fastapi.middleware.cors import CORSMiddleware
+    app.add_middleware(CORSMiddleware, allow_origins=_origins,
+                       allow_methods=["GET", "POST"], allow_headers=["*"])
 
 
 class AskIn(BaseModel):
@@ -154,11 +170,18 @@ def media(path: str) -> FileResponse:
 
 
 @app.get("/", response_class=HTMLResponse)
-def index() -> str:
+def index() -> HTMLResponse:
+    """
+    ห้ามเบราว์เซอร์ cache หน้านี้ — ตอนพัฒนาแก้ index.html บ่อย
+    ถ้าปล่อยให้ cache ผู้ใช้จะเห็นหน้าเก่าค้างอยู่แล้วนึกว่าระบบพัง
+    """
     page = WEB_DIR / "index.html"
     if not page.exists():
-        return "<h1>ยังไม่มีหน้าเว็บ</h1>"
-    return page.read_text(encoding="utf-8")
+        return HTMLResponse("<h1>ยังไม่มีหน้าเว็บ</h1>", status_code=404)
+    return HTMLResponse(page.read_text(encoding="utf-8"), headers={
+        "Cache-Control": "no-store, no-cache, must-revalidate",
+        "Pragma": "no-cache",
+    })
 
 
 if WEB_DIR.exists():
@@ -168,4 +191,4 @@ if WEB_DIR.exists():
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(app, host=os.getenv("HOST", "127.0.0.1"),
-                port=int(os.getenv("PORT", "8000")), log_level="warning")
+                port=int(os.getenv("PORT", "8000")), log_level="info")

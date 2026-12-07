@@ -18,6 +18,7 @@ import argparse
 import re
 import sqlite3
 import sys
+import threading
 from pathlib import Path
 
 import numpy as np
@@ -39,10 +40,22 @@ _ids: list[str] = []
 _model_name = ""
 
 
+_load_lock = threading.Lock()
+
+
 def _load() -> None:
     global _model, _vectors, _ids, _model_name
-    if _vectors is not None:
+    if _model is not None:
         return
+    # MULTI ค้นหลายเธรดพร้อมกัน ถ้ายังไม่โหลด ทุกเธรดจะแย่งกันโหลดโมเดล 1 GB ซ้ำ
+    with _load_lock:
+        if _model is not None:
+            return
+        _load_unlocked()
+
+
+def _load_unlocked() -> None:
+    global _model, _vectors, _ids, _model_name
     if not EMB_PATH.exists():
         raise SystemExit("ยังไม่มี store/embeddings.npz — รัน python -m pipeline.index.embed ก่อน")
     data = np.load(EMB_PATH, allow_pickle=False)
@@ -112,8 +125,11 @@ def search(query: str, top_k: int = 5, program_id: str | None = None,
     con = sqlite3.connect(DB_PATH)
     con.row_factory = sqlite3.Row
     try:
-        dense = dense_search(query)
-        lexical = lexical_search(con, query)
+        # กรองหลักสูตรทำหลังดึงผล ถ้าดึงแค่ 20 แล้วกรอง อาจเหลือไม่กี่ชิ้นเพราะ 20 อันดับแรก
+        # เป็นของหลักสูตรอื่นหมด จึงดึงเผื่อมากขึ้นเมื่อมีตัวกรอง (เวกเตอร์มีแค่ 760 ชิ้น ไม่ช้า)
+        pool = POOL * 4 if (program_id or doc_type) else POOL
+        dense = dense_search(query, pool)
+        lexical = lexical_search(con, query, pool)
         fused = rrf(dense, lexical)
         if not fused:
             return []

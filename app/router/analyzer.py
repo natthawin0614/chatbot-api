@@ -19,6 +19,7 @@ import re
 import os
 import sqlite3
 import sys
+import time
 from functools import lru_cache
 from pathlib import Path
 
@@ -29,7 +30,7 @@ ROOT = Path(__file__).resolve().parents[2]
 DB_PATH = ROOT / "store" / "iote.db"
 MAX_HISTORY = 3      # ยาวกว่านี้คุณภาพการเขียนคำถามใหม่จะแย่ลง ไม่ใช่ดีขึ้น
 
-ROUTES = ["NO_RETRIEVAL", "SQL", "VECTOR", "MULTI", "LIVE_WEB"]
+ROUTES = ["NO_RETRIEVAL", "SQL", "VECTOR", "MULTI", "LIVE_WEB", "CLARIFY"]
 INTENTS = ["course", "program", "admission", "people", "facility", "career", "smalltalk"]
 
 SCHEMA = {
@@ -43,6 +44,8 @@ SCHEMA = {
             "type": "object",
             "properties": {
                 "course_codes": {"type": "array", "items": {"type": "string"}},
+                "course_names": {"type": "array", "items": {"type": "string"},
+                                 "description": "ชื่อวิชาที่คำถามเอ่ยถึง ถ้าไม่มีรหัสวิชา"},
                 "person_names": {"type": "array", "items": {"type": "string"}},
                 "semester": {"type": "string"},
                 "plan": {"type": "string", "description": "PROJECT หรือ CO-OP ถ้าคำถามระบุแผนการเรียน"},
@@ -50,8 +53,10 @@ SCHEMA = {
         },
         "needs_image": {"type": "boolean"},
         "sub_queries": {"type": "array", "items": {"type": "string"}},
+        "clarify_question": {"type": "string"},
+        "clarify_options": {"type": "array", "items": {"type": "string"}},
         "confidence": {"type": "number"},
-        "reason": {"type": "string"},
+        # ไม่ขอ "reason" แล้ว — ไม่มีโค้ดไหนใช้ แต่ทำให้โมเดลเขียนยาวขึ้นราว 40%
     },
     "required": ["standalone_query", "route", "intent", "program_filter", "confidence"],
 }
@@ -60,12 +65,31 @@ INSTRUCTION = """คุณคือตัวจัดเส้นทางคำ
 หน้าที่คุณคือ "เลือกวิธีหาคำตอบ" ไม่ใช่ตอบคำถาม
 
 เส้นทางที่เลือกได้:
-- NO_RETRIEVAL : ทักทาย ขอบคุณ ถามว่าบอตคือใคร — ตอบได้เลยไม่ต้องค้นอะไร
+- NO_RETRIEVAL : ทักทาย ขอบคุณ ถามว่าบอตคือใคร คำหยาบ/ด่า ชวนคุยเล่น
+                 และคำถามนอกขอบเขตที่เอกสารภาควิชาไม่มีทางตอบได้ (เช่น เรื่องส่วนตัว ผมกี่เส้น)
+                 (ถ้าขอดูรูป/หน้าตาอาจารย์ ไม่ใช่นอกขอบเขต เพราะระบบมีรูปอาจารย์ — ให้ไป SQL)
+                 — ไม่ต้องค้นอะไร
 - SQL          : ถามข้อมูลที่อยู่ในทะเบียน เช่น รหัสวิชา ชื่อวิชา หน่วยกิต วิชาในภาคเรียนหนึ่ง
                  อีเมล/ตำแหน่ง/ความเชี่ยวชาญของอาจารย์ หน่วยกิตรวมของหลักสูตร
+                 รายชื่ออาจารย์ทั้งหมด (intent=people และ person_names ว่าง)
+                 ถามถึงอาจารย์คนใดคนหนึ่ง รวมถึงขอดูรูป/หน้าตา (intent=people, needs_image=true)
+                 ถามวิชาด้วยชื่อแทนรหัส เช่น "วิชา IoT Lab เรียนเทอมไหน" → ใส่ entities.course_names
 - VECTOR       : ถามเนื้อความบรรยาย เช่น จุดเด่นหลักสูตร จบไปทำงานอะไร ปรัชญา คุณสมบัติผู้สมัคร
 - MULTI        : ต้องเทียบหลายหลักสูตร หรือมีหลายคำถามในประโยคเดียว — ให้แตกเป็น sub_queries
+                 คำถามเชิงเทียบ ("ต่างกันยังไง" "ต่างจาก...ยังไง" "อันไหนดีกว่า" "เทียบ") ต้องเป็น MULTI เสมอ
+                 และต้องมี sub_queries อย่างน้อยหนึ่งข้อต่อแต่ละฝั่งที่เทียบ
+                 ถ้าพูดถึงหลักสูตร "ปกติ" ให้หมายถึง ป.ตรี วิศวกรรมระบบไอโอทีและสารสนเทศ 2569
+                 ตัวอย่าง "หลักสูตรควบ 2 ปริญญาต่างจากปกติยังไง" → sub_queries =
+                 ["โครงสร้างหลักสูตร หน่วยกิต และจุดเด่นของหลักสูตรควบ 2 ปริญญา ไอโอที+ฟิสิกส์",
+                  "โครงสร้างหลักสูตร หน่วยกิต และจุดเด่นของหลักสูตรวิศวกรรมระบบไอโอทีและสารสนเทศ 2569"]
 - LIVE_WEB     : ข้อมูลที่เปลี่ยนทุกปีและไม่อยู่ในเอกสารเรา เช่น รอบ TCAS ปีนี้ จำนวนรับปีนี้
+- CLARIFY      : ถามกลับ ใช้เฉพาะเมื่อคำถามกำกวมจนถ้าเดาแล้วมีโอกาสตอบผิดสูง
+                 และประวัติการสนทนาก็ช่วยตัดสินไม่ได้ เช่น ถามหน่วยกิต/วิชาในเทอมแต่ไม่บอกหลักสูตร
+                 หรือชื่ออาจารย์ที่ตรงได้หลายคน
+                 ให้ใส่ clarify_question (ถามสั้น ๆ เป็นกันเอง) และ clarify_options 2-5 ข้อ ข้อละไม่กี่คำ
+                 ห้ามใช้กับคำถามกว้างที่ตอบรวมได้ เช่น "จบไปทำงานอะไร" "ภาควิชาอยู่ที่ไหน"
+                 ห้ามถามเรื่องรูปแบบเทอม: "1/2" หรือ "เทอม 1/2" หมายถึง ปี 1 ภาคเรียนที่ 2 เสมอ
+                 บอตเป็นผู้ชาย ลงท้ายด้วย "ครับ" เท่านั้น
 
 หลักสูตรที่มีในระบบ (ใส่รหัสนี้ใน program_filter ถ้าคำถามเจาะจง ถ้าไม่เจาะจงให้เป็น []):
 {programs}
@@ -98,17 +122,8 @@ def program_list() -> str:
 
 
 def _client():
-    try:
-        from dotenv import load_dotenv
-        load_dotenv(ROOT / ".env")
-    except ImportError:
-        pass
-    key = os.getenv("GEMINI_API_KEY")
-    if not key:
-        return None, None
-    from google import genai
-    from google.genai import types
-    return genai.Client(api_key=key), types
+    from app.llm import fast_client
+    return fast_client()
 
 
 def analyze(query: str, history: list[dict] | None = None,
@@ -136,6 +151,7 @@ def analyze(query: str, history: list[dict] | None = None,
                 "sub_queries": [], "confidence": 0.3,
                 "decided_by": "ไม่มี API key — ถอยไปเส้น VECTOR"}
 
+    model_override = model
     model = model or os.getenv("GEMINI_MODEL_ROUTER", "gemini-3.5-flash-lite")
     convo = ""
     if history:
@@ -143,21 +159,27 @@ def analyze(query: str, history: list[dict] | None = None,
         convo = "ประวัติการสนทนาล่าสุด:\n" + "\n".join(
             f"  {'ผู้ใช้' if h['role'] == 'user' else 'บอต'}: {h['text'][:200]}" for h in recent) + "\n\n"
 
+    cfg = types.GenerateContentConfig(
+        system_instruction=INSTRUCTION.format(programs=program_list()),
+        temperature=0.0, max_output_tokens=600,
+        response_mime_type="application/json", response_schema=SCHEMA,
+        automatic_function_calling={"disable": True},
+    )
+    contents = f"{convo}คำถามล่าสุด: {query}"
     try:
-        cfg = types.GenerateContentConfig(
-            system_instruction=INSTRUCTION.format(programs=program_list()),
-            temperature=0.0, max_output_tokens=600,
-            response_mime_type="application/json", response_schema=SCHEMA,
-            automatic_function_calling={"disable": True},
-        )
-        resp = client.models.generate_content(
-            model=model, contents=f"{convo}คำถามล่าสุด: {query}", config=cfg)
+        if model_override:
+            resp = client.models.generate_content(model=model, contents=contents, config=cfg)
+        else:
+            # ติดโควตา (429) หรือ Google แน่น (503) → เปลี่ยนไปโมเดลสำรองทันที ไม่ต้องรอแล้วลองซ้ำ
+            from app.llm import generate_fast
+            resp, model = generate_fast(contents, cfg)
         data = json.loads(resp.text)
     except Exception as exc:  # noqa: BLE001
+        msg = str(exc)
         return {"standalone_query": query, "route": "VECTOR", "intent": "program",
                 "program_filter": [], "entities": {}, "needs_image": False,
                 "sub_queries": [], "confidence": 0.3,
-                "decided_by": f"router ล้มเหลว ({str(exc).splitlines()[0][:60]}) — ถอยไป VECTOR"}
+                "decided_by": f"router ล้มเหลว ({msg.splitlines()[0][:60]}) — ถอยไป VECTOR"}
 
     data.setdefault("entities", {})
     data.setdefault("sub_queries", [])

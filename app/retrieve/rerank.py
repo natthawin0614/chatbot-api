@@ -33,34 +33,22 @@ PROMPT = """คุณกำลังช่วยคัดเอกสารเ�
 
 {docs}
 
-ตอบเป็น JSON: {{"ranking": [ลำดับ index จากดีที่สุดไปแย่ที่สุด], "reason": "เหตุผลสั้น ๆ ของอันดับ 1"}}
+ตอบเป็น JSON: {{"ranking": [ลำดับ index จากดีที่สุดไปแย่ที่สุด]}}
 ใส่เฉพาะ index ของเอกสารที่เกี่ยวข้องจริง ถ้าไม่มีอันไหนตอบได้เลยให้ ranking เป็น []"""
 
+# ไม่ขอเหตุผลจากโมเดลแล้ว — ไม่มีใครใช้ แต่เพิ่ม token ขาออกเกือบเท่าตัว = ช้าลง
 SCHEMA = {
     "type": "object",
     "properties": {
         "ranking": {"type": "array", "items": {"type": "integer"}},
-        "reason": {"type": "string"},
     },
     "required": ["ranking"],
 }
 
 
 def _client():
-    try:
-        from dotenv import load_dotenv
-        load_dotenv(ROOT / ".env")
-    except ImportError:
-        pass
-    key = os.getenv("GEMINI_API_KEY")
-    if not key:
-        return None, None
-    try:
-        from google import genai
-        from google.genai import types
-        return genai.Client(api_key=key), types
-    except ImportError:
-        return None, None
+    from app.llm import fast_client
+    return fast_client()
 
 
 def rerank(query: str, hits: list[dict], top_k: int = 5,
@@ -85,8 +73,13 @@ def rerank(query: str, hits: list[dict], top_k: int = 5,
             response_mime_type="application/json", response_schema=SCHEMA,
             automatic_function_calling={"disable": True},
         )
-        resp = client.models.generate_content(
-            model=model, contents=PROMPT.format(query=query, docs=docs), config=cfg)
+        contents = PROMPT.format(query=query, docs=docs)
+        if model != os.getenv("GEMINI_MODEL_ROUTER", DEFAULT_MODEL):
+            resp = client.models.generate_content(model=model, contents=contents, config=cfg)
+        else:
+            # ติดโควตาหรือ Google แน่น → เปลี่ยนไปโมเดลสำรองทันที
+            from app.llm import generate_fast
+            resp, model = generate_fast(contents, cfg)
         data = json.loads(resp.text)
     except Exception as exc:  # noqa: BLE001
         return hits[:top_k], f"จัดอันดับใหม่ไม่สำเร็จ ({str(exc).splitlines()[0][:60]}) — ใช้อันดับเดิม"
@@ -103,10 +96,7 @@ def rerank(query: str, hits: list[dict], top_k: int = 5,
             rec["rerank_position"] = len(ranked) + 1
             ranked.append(rec)
 
-    note = f"จัดอันดับใหม่ด้วย {model}"
-    if data.get("reason"):
-        note += f" · {data['reason'][:80]}"
-    return ranked[:top_k], note
+    return ranked[:top_k], f"จัดอันดับใหม่ด้วย {model}"
 
 
 def main() -> None:

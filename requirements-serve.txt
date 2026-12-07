@@ -1,0 +1,11 @@
+# แพ็กเกจที่ต้องใช้ตอน "เสิร์ฟ" เท่านั้น (Docker ใช้ไฟล์นี้)
+# ไม่รวมตัวอ่าน PDF / OCR / ดึงเว็บ เพราะผลพวกนั้น commit ไว้ใน store/ แล้ว
+# torch ติดตั้งแยกใน Dockerfile แบบ CPU-only (เล็กกว่ารุ่น CUDA ~2 GB)
+
+google-genai>=1.0.0
+python-dotenv>=1.0.0
+fastapi>=0.115.0
+uvicorn[standard]>=0.30.0
+sentence-transformers>=3.0.0
+numpy>=1.26
+psutil>=5.9

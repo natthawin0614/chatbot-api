@@ -26,6 +26,9 @@ class ConversationState:
     active_plan: str | None = None
     active_semester: str | None = None
     active_person: str | None = None
+    # ถามกลับ: คำถามเดิมที่พักไว้รอผู้ใช้เลือก + ตัวเลือก {ข้อความปุ่ม: program_id}
+    pending_clarify: dict | None = None
+    last_was_clarify: bool = False
     last_seen: float = field(default_factory=time.time)
 
     def history(self) -> list[dict]:
@@ -61,14 +64,21 @@ class ConversationState:
         ent = analysis.setdefault("entities", {})
         used: list[str] = []
 
-        if not analysis.get("program_filter") and self.active_program:
+        from app.router.fastpath import PEOPLE_LIST_RE
+        is_people = analysis.get("intent") == "people"
+        asks_roster = bool(PEOPLE_LIST_RE.search(analysis.get("standalone_query") or ""))
+
+        # อาจารย์ไม่ได้ผูกกับหลักสูตรใดหลักสูตรหนึ่งในทะเบียน ถ้าเติมหลักสูตรเก่าเข้ามา
+        # จะได้ข้อมูลหลักสูตรแทนข้อมูลอาจารย์
+        if not analysis.get("program_filter") and self.active_program and not is_people:
             analysis["program_filter"] = [self.active_program]
             used.append(f"หลักสูตร {self.active_program}")
         if not ent.get("plan") and self.active_plan and ent.get("semester"):
             ent["plan"] = self.active_plan
             used.append(f"แผน {self.active_plan}")
-        if not ent.get("person_names") and self.active_person and \
-                analysis.get("intent") == "people":
+        # "มีใครบ้าง" คือถามทั้งภาค ไม่ใช่ถามต่อเรื่องอาจารย์คนล่าสุด
+        if not ent.get("person_names") and self.active_person and is_people \
+                and not asks_roster:
             ent["person_names"] = [self.active_person]
             used.append(f"อาจารย์ {self.active_person}")
 

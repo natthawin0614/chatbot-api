@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sqlite3
 import sys
 import time
@@ -40,10 +41,49 @@ SMALLTALK = (
     "  • หลักสูตรควบ 2 ปริญญาต่างจากปกติยังไง")
 
 
+GREET_AGAIN = "สวัสดีอีกครั้งครับ 😊 มีอะไรอยากถามเรื่องหลักสูตร รายวิชา หรืออาจารย์ต่อไหมครับ"
+
+SMALLTALK_FALLBACK = ("ขอโทษครับ เรื่องนี้ผมตอบให้ไม่ได้ ผมช่วยได้เรื่องหลักสูตร รายวิชา "
+                      "การรับสมัคร และอาจารย์ของภาควิชาครับ")
+
+SMALLTALK_SYSTEM = (
+    "คุณคือ NongAuanIoT ผู้ช่วยของภาควิชาวิศวกรรมระบบไอโอทีและสารสนเทศ สจล. เป็นผู้ชาย ลงท้าย \"ครับ\"\n"
+    "ข้อความล่าสุดไม่ใช่คำถามเรื่องข้อมูลภาควิชา ให้ตอบสั้น 1-2 ประโยค เป็นกันเอง ดูจากประวัติการคุยด้วย\n"
+    "- ทักทาย/ขอบคุณ/คุยเล่น: ตอบรับสั้น ๆ ถ้าทักทายกันไปแล้วไม่ต้องแนะนำตัวซ้ำ\n"
+    "- คำหยาบหรือด่า: ห้ามด่ากลับ ห้ามสั่งสอน ไม่ต้องขอโทษยืดยาว ตอบสุภาพสั้น ๆ "
+    "แล้วชวนกลับมาถามเรื่องภาควิชา\n"
+    "- คำถามนอกเรื่องหรือเรื่องที่ไม่มีทางรู้ (เช่น เรื่องส่วนตัวหรือรูปร่างหน้าตาของอาจารย์): "
+    "บอกตรง ๆ ว่าไม่มีข้อมูลเรื่องนี้ ขำได้นิดหน่อยแต่ห้ามล้อเลียนบุคคล แล้วบอกว่าถามอะไรได้บ้าง\n"
+    "- ห้ามแต่งข้อมูลใด ๆ เกี่ยวกับภาควิชา หลักสูตร หรืออาจารย์\n")
+
+
+def smalltalk_plan(analysis: dict, state=None) -> tuple[str | None, str]:
+    """
+    เส้น NO_RETRIEVAL ตอบยังไง — คืน (ข้อความสำเร็จรูป หรือ None ถ้าต้องให้ LLM ตอบ, บริบทให้ LLM)
+
+    ทักทายที่จับได้ด้วยกฎ: ครั้งแรกแนะนำตัวเต็ม ครั้งถัดไปตอบสั้น ไม่เรียก API
+    ที่เหลือ (ด่า ถามนอกเรื่อง คุยเล่น) ต้องให้ LLM ตอบ เพราะข้อความสำเร็จรูปตอบไม่เข้ากับสถานการณ์
+    """
+    turns = state.history() if state is not None else []
+    # turns รวมข้อความล่าสุดของผู้ใช้ไว้แล้ว ถ้ามีมากกว่านั้นแปลว่าเคยคุยกันมาก่อน
+    talked_before = len(turns) > 1
+    if (analysis.get("decided_by") or "").startswith("fastpath:ทักทาย"):
+        said = (analysis.get("standalone_query") or "").lower()
+        if re.match(r"\s*(ขอบคุณ|ขอบใจ|thank)", said):
+            return "ยินดีครับ 😊 มีอะไรสงสัยเพิ่มถามได้ตลอดเลยนะครับ", ""
+        if re.match(r"\s*(บาย|bye)", said):
+            return "แล้วคุยกันใหม่นะครับ 👋", ""
+        return (GREET_AGAIN if talked_before else SMALLTALK), ""
+    convo = "\n".join(f"{'ผู้ใช้' if t['role'] == 'user' else 'บอต'}: {t['text'][:150]}"
+                      for t in turns[-7:-1])
+    return None, ("ประวัติการคุยล่าสุด:\n" + convo) if convo else "(เพิ่งเริ่มคุย)"
+
+
 # ── แปลงผล SQL เป็นข้อความให้ LLM อ่าน ──────────────────────────────
 def sql_context(analysis: dict) -> tuple[str, list[dict], list[dict]]:
     """คืน (ข้อความบริบท, แหล่งอ้างอิง, รูปที่จะแนบ)"""
-    from app.retrieve.sql_lookup import (find_course, find_person, program_info,
+    from app.retrieve.sql_lookup import (all_people, find_course, find_course_by_name,
+                                         find_person, plan_courses, program_info,
                                          semester_plan)
 
     ent = analysis.get("entities") or {}
@@ -52,19 +92,30 @@ def sql_context(analysis: dict) -> tuple[str, list[dict], list[dict]]:
     sources: list[dict] = []
     images: list[dict] = []
 
+    def add_course(r: dict) -> None:
+        parts.append(
+            f"วิชา {r['code']} · {r['name_en'] or r['name_th']}"
+            + (f" ({r['name_th']})" if r['name_th'] and r['name_en'] else "")
+            + f" · {r['credits']} หน่วยกิต"
+            + (f" · หน่วยกิต(บรรยาย-ปฏิบัติ-ศึกษาเอง) {r['lec_lab_self']}" if r['lec_lab_self'] else "")
+            + f" · ภาคเรียน {r['semester'] or 'ไม่ระบุ'}"
+            + (f" · หมวด {r['category']}" if r['category'] else "")
+            + f" · หลักสูตร {r['program_name']}")
+        sources.append({"where": f"ตารางรายวิชา · {r['program_name']}",
+                        "detail": f"{r['source_file']} หน้า {r['source_page']}",
+                        "verified": bool(r["verified"])})
+
     for code in (ent.get("course_codes") or [])[:5]:
         for r in find_course(code):
-            parts.append(
-                f"วิชา {r['code']} · {r['name_en'] or r['name_th']}"
-                + (f" ({r['name_th']})" if r['name_th'] and r['name_en'] else "")
-                + f" · {r['credits']} หน่วยกิต"
-                + (f" · หน่วยกิต(บรรยาย-ปฏิบัติ-ศึกษาเอง) {r['lec_lab_self']}" if r['lec_lab_self'] else "")
-                + f" · ภาคเรียน {r['semester'] or 'ไม่ระบุ'}"
-                + (f" · หมวด {r['category']}" if r['category'] else "")
-                + f" · หลักสูตร {r['program_name']}")
-            sources.append({"where": f"ตารางรายวิชา · {r['program_name']}",
-                            "detail": f"{r['source_file']} หน้า {r['source_page']}",
-                            "verified": bool(r["verified"])})
+            add_course(r)
+
+    # ถามด้วยชื่อวิชา — เดิมค้นได้แค่รหัส ถามว่า "วิชา IoT Lab เรียนเทอมไหน" จึงหาไม่เจอ
+    for cname in (ent.get("course_names") or [])[:3]:
+        rows = find_course_by_name(cname)
+        if progs:   # ถ้ารู้หลักสูตรอยู่แล้ว ให้วิชาของหลักสูตรนั้นมาก่อน
+            rows.sort(key=lambda r: r["program_id"] not in progs)
+        for r in rows[:6]:
+            add_course(r)
 
     for name in (ent.get("person_names") or [])[:3]:
         for p in find_person(name):
@@ -72,16 +123,53 @@ def sql_context(analysis: dict) -> tuple[str, list[dict], list[dict]]:
             if p["email"]:
                 bits.append(f"อีเมล {p['email']}")
             if p["expertise"]:
-                bits.append("ความเชี่ยวชาญ: " + ", ".join(p["expertise"][:5]))
+                bits.append("ความเชี่ยวชาญ: " + ", ".join(p["expertise"]))
             if p["education"]:
                 bits.append("ประวัติการศึกษา: " + " / ".join(p["education"][:3]))
+            # บอก LLM ด้วยว่ามีรูปแนบไปไหม — ไม่งั้นถูกถามหน้าตาแล้วตอบไม่ถูก
+            # (มีรูป: ควรบอกว่าดูรูปด้านล่าง / ไม่มีรูป: ควรบอกตรง ๆ ว่าระบบไม่มีรูป)
+            bits.append("รูปของท่านแสดงอยู่ใต้คำตอบนี้แล้ว (ระบบแนบให้อัตโนมัติ ให้บอกผู้ใช้ว่าดูรูปด้านล่างได้)"
+                        if p.get("photo") else "ในระบบไม่มีรูปของท่านนี้")
             parts.append(" · ".join(bits))
             sources.append({"where": "ทะเบียนอาจารย์ (เว็บภาควิชา)", "detail": p["id"]})
             if p.get("photo"):
                 images.append({"path": p["photo"], "caption": p["name_th"]})
 
+    is_people = analysis.get("intent") == "people"
+    if is_people and not ent.get("person_names"):
+        # ถามรายชื่อทั้งภาค ไม่ได้เจาะจงใคร — ส่งทั้งทะเบียนให้ LLM สรุป
+        # ไม่แนบรูปทุกคน เพราะ 40 กว่ารูปในคำตอบเดียวอ่านไม่ได้ ให้ถามชื่อต่อเพื่อดูรูป
+        dept_label = {"engineering": "อาจารย์สายวิศวกรรม", "science": "อาจารย์สายวิทยาศาสตร์"}
+        groups: dict[str, list[str]] = {}
+        n_staff = 0
+        for p in all_people():
+            # ทะเบียนรวมเจ้าหน้าที่สายสนับสนุนไว้ด้วย แยกออกมา ไม่งั้นนับจำนวนอาจารย์เกิน
+            is_staff = p["name_th"].startswith(("นาย", "นาง", "น.ส."))
+            n_staff += is_staff
+            line = f"    {p['name_th']}" + (f" ({p['name_en']})" if p["name_en"] else "") \
+                   + (f" · {p['title']}" if p["title"] else "") \
+                   + (f" · {p['email']}" if p["email"] else "") \
+                   + (f" · เชี่ยวชาญ: {', '.join(p['expertise'])}" if p["expertise"] else "")
+            label = "เจ้าหน้าที่สายสนับสนุน (ไม่ใช่อาจารย์)" if is_staff \
+                else dept_label.get(p["dept"], "อาจารย์และบุคลากรอื่น")
+            groups.setdefault(label, []).append(line)
+        total = sum(len(v) for v in groups.values())
+        # หัวข้อต้องบอกชัดว่าเป็นภาคไหนและใช้ตอบเรื่องหลักสูตรได้
+        # ไม่งั้น LLM ที่ถูกสั่งห้ามเดาจะปฏิเสธว่า "ไม่มีข้อมูลอาจารย์ภาค IoT"
+        parts.append(
+            "ทะเบียนอาจารย์และบุคลากรของภาควิชาวิศวกรรมระบบไอโอทีและสารสนเทศ (IoT / IoTE) สจล. "
+            f"ทั้งหมด {total} คน เป็นอาจารย์ {total - n_staff} คน และเจ้าหน้าที่ {n_staff} คน\n"
+            "อาจารย์ในรายการนี้คืออาจารย์ที่สอนหลักสูตรของภาควิชา "
+            "ใช้ตอบคำถามเรื่องอาจารย์ของภาค/ของหลักสูตรได้เลย "
+            f"เช่น ถามว่าหลักสูตรมีอาจารย์กี่คน ให้ตอบ {total - n_staff} คนพร้อมรายชื่อ "
+            "แล้วค่อยหมายเหตุสั้น ๆ ท้ายคำตอบว่าตัวเลขนี้เป็นของทั้งภาควิชา\n\n"
+            + "\n\n".join(
+            f"  {k} ({len(v)} คน)\n" + "\n".join(v) for k, v in groups.items()))
+        sources.append({"where": "ทะเบียนอาจารย์ (เว็บภาควิชา)", "detail": "ทั้งหมด"})
+
     sem = ent.get("semester")
-    for pid in progs[:3]:
+    # คำถามเรื่องอาจารย์ไม่ต้องดึงข้อมูลหลักสูตรมาปน ไม่งั้น LLM จะตอบเรื่องหลักสูตรแทน
+    for pid in ([] if is_people else progs[:4]):
         info = program_info(pid)
         if not info:
             continue
@@ -114,6 +202,14 @@ def sql_context(analysis: dict) -> tuple[str, list[dict], list[dict]]:
                 + (f" · แผนการเรียน: {', '.join(info['plans'])}" if info["plans"] else "")
                 + f" · มีรายวิชาในระบบ {info['n_courses']} วิชา"
                 + f" · ภาคเรียน: {', '.join(info['semesters'])}")
+            # วิชาที่ต่างกันตามแผน — เดิมไม่ส่งไป ถาม "แผนสหกิจต่างจากโปรเจกต์ยังไง" เลยตอบว่าไม่มีข้อมูล
+            for pl, rows in plan_courses(pid).items():
+                total = sum(r["credits"] or 0 for r in rows if not r["choice_group"]) + sum(
+                    max(r["credits"] or 0 for r in rows if r["choice_group"] == g)
+                    for g in {r["choice_group"] for r in rows if r["choice_group"]})
+                parts.append(f"  {pl} (วิชาเฉพาะแผน รวม {total} หน่วยกิต):\n" + "\n".join(
+                    f"    เทอม {r['semester']} {r['code']} {r['name_en'] or r['name_th']} {r['credits']} หน่วยกิต"
+                    + (" [เลือก 1 ในกลุ่มนี้]" if r["choice_group"] else "") for r in rows))
             sources.append({"where": f"ทะเบียนหลักสูตร · {info['name']}",
                             "detail": info["source"], "verified": bool(info["verified"])})
         if analysis.get("needs_image") and info.get("curriculum_map"):
@@ -121,6 +217,40 @@ def sql_context(analysis: dict) -> tuple[str, list[dict], list[dict]]:
                            "caption": info["curriculum_map"]["caption"]})
 
     return "\n\n".join(parts), sources, images
+
+
+def multi_context(subs: list[str], use_rerank: bool = True) -> tuple[list[str], list[dict]]:
+    """
+    ค้นคำถามย่อยของเส้น MULTI พร้อมกัน — เดิมทำทีละข้อ แต่ละข้อมี rerank ที่รอ API 1-3 วิ
+    คำถามเทียบ 2 หลักสูตรจึงรอสองเท่า ทำพร้อมกันแล้วเหลือเท่ากับข้อที่ช้าที่สุด
+    คืน (บล็อกข้อความตามลำดับคำถามย่อย, แหล่งอ้างอิง)
+    """
+    from concurrent.futures import ThreadPoolExecutor
+
+    subs = subs[:4]
+    # ไม่ rerank ในเส้นนี้: วัดแล้ว rerank ของคำถามย่อยบางครั้งรอ API 10-17 วิ (ทำให้คำถามเทียบช้าสุดในระบบ)
+    # แลกด้วยการดึงผลเพิ่มเป็น 5 ต่อข้อ ส่วนตัวเลขหลักสูตรได้จากทะเบียน (program_facts) อยู่แล้ว
+    with ThreadPoolExecutor(max_workers=len(subs) or 1) as pool:
+        results = list(pool.map(
+            lambda s: vector_context(s, None, top_k=5, use_rerank=False), subs))
+    blocks, sources = [], []
+    for s, (c, sr, _) in zip(subs, results):
+        if c:
+            blocks.append(f"### เกี่ยวกับ: {s}\n{c}")
+            sources.extend(sr)
+    return blocks, sources
+
+
+def program_facts(program_ids: list[str]) -> tuple[str, list[dict]]:
+    """
+    ตัวเลขทางการของหลักสูตรที่กำลังเทียบ (หน่วยกิตรวม แผนการเรียน จำนวนวิชา) จากทะเบียน
+    ใช้เสริมเส้น MULTI — ผลค้นข้อความอาจไม่มีตัวเลขพวกนี้ แต่คนถามเทียบหลักสูตรมักอยากรู้
+    """
+    if not program_ids:
+        return "", []
+    text, sources, _ = sql_context({"program_filter": program_ids[:4], "entities": {},
+                                    "intent": "program"})
+    return (f"### ข้อมูลทางการจากทะเบียนหลักสูตร\n{text}" if text else ""), sources
 
 
 def vector_context(query: str, program_id: str | None, top_k: int = 5,
@@ -141,58 +271,31 @@ def vector_context(query: str, program_id: str | None, top_k: int = 5,
     return text, sources, note
 
 
-def generate(query: str, context: str, extra_rule: str = "") -> tuple[str, str]:
-    import os
-    try:
-        from dotenv import load_dotenv
-        load_dotenv(ROOT / ".env")
-    except ImportError:
-        pass
-    key = os.getenv("GEMINI_API_KEY")
-    if not key:
-        return "", "ไม่พบ GEMINI_API_KEY"
-    model = os.getenv("GEMINI_MODEL_ANSWER", "gemini-3.5-flash-lite")
-
-    from google import genai
-    from google.genai import types
-    system = (
-        "คุณคือผู้ช่วยของภาควิชาวิศวกรรมไอโอทีและสารสนเทศ สจล. "
-        "ผู้ถามส่วนใหญ่เป็นนักเรียน ม.ปลาย ที่กำลังเลือกที่เรียน\n"
-        "กฎ:\n"
-        "1. ใช้ข้อมูลจากบริบทที่ให้เท่านั้น ห้ามเติมความรู้ของคุณเอง\n"
-        "2. ไม่มีข้อมูลให้บอกตรง ๆ ว่าไม่มี แล้วแนะนำติดต่อ iote@kmitl.ac.th ห้ามเดา\n"
-        "3. ตัวเลขทุกตัวต้องมาจากบริบท ถ้าบริบทบอกว่าวิชาในกลุ่มตัวเลือกนับครั้งเดียว "
-        "ห้ามบวกซ้ำ\n"
-        "4. ตอบภาษาไทย กระชับ เป็นกันเอง ไม่ต้องเกริ่นนำ ถ้ามีหลายรายการใช้ตาราง Markdown\n"
-        + extra_rule)
-    try:
-        cfg = types.GenerateContentConfig(
-            system_instruction=system, temperature=0.2, max_output_tokens=2048,
-            automatic_function_calling={"disable": True})
-        # ต้องเก็บ client ไว้ในตัวแปร ถ้าเรียกต่อท้ายในบรรทัดเดียว
-        # object จะถูกเก็บกวาดและปิดการเชื่อมต่อก่อน request จะเสร็จ
-        client = genai.Client(api_key=key)
-        resp = client.models.generate_content(
-            model=model, contents=f"บริบท:\n\n{context}\n\n---\n\nคำถาม: {query}", config=cfg)
-        u = getattr(resp, "usage_metadata", None)
-        note = model + (f" · token {getattr(u,'prompt_token_count',0):,}"
-                        f"→{getattr(u,'candidates_token_count',0):,}" if u else "")
-        return (resp.text or "").strip(), note
-    except Exception as exc:  # noqa: BLE001
-        return "", f"เรียกโมเดลไม่สำเร็จ: {str(exc).splitlines()[0][:100]}"
+def generate(query: str, context: str, extra_rule: str = "",
+             system_override: str | None = None) -> tuple[str, str]:
+    """
+    ตอบทีเดียว (ใช้ตอน eval / command line) — รวมข้อความจาก stream_answer()
+    ใช้ตัวเดียวกับเว็บ ทั้ง prompt และการสลับโมเดลสำรองตอน 503
+    ไม่งั้นคะแนน eval จะวัดของคนละตัวกับที่ผู้ใช้เจอ
+    """
+    from app.gen.stream import stream_answer
+    parts, notes = [], []
+    for ev in stream_answer(query, context, extra_rule, system_override=system_override):
+        if ev["type"] == "delta":
+            parts.append(ev["text"])
+        else:
+            notes.append(ev["text"])
+    return "".join(parts).strip(), " · ".join(notes)
 
 
 
 def ask(query: str, history: list[dict] | None = None, use_rerank: bool = True,
         state=None) -> dict:
-    from app.router.analyzer import analyze
+    from app.agent.clarify import plan_route
 
     t0 = time.time()
-    a = analyze(query, history or (state.history() if state else None))
-    if state is not None:
-        # เติมสิ่งที่คำถามไม่ได้ระบุจากบริบทที่กำลังคุยกันอยู่ แล้วค่อยจดจำค่าใหม่
-        a = state.fill_gaps(a)
-        state.remember(a)
+    # router + เติมจากบริบท + ตัดสินว่าต้องถามกลับไหม — ใช้ตัวเดียวกับ ask_stream()
+    a = plan_route(query, state, history)
     t_route = time.time() - t0
     route = a["route"]
     q = a.get("standalone_query") or query
@@ -205,10 +308,23 @@ def ask(query: str, history: list[dict] | None = None, use_rerank: bool = True,
               "timing": {"route": t_route, "retrieve": 0.0, "generate": 0.0}}
 
     t1 = time.time()
+    if route == "CLARIFY":
+        result["text"] = a["clarify_question"]
+        result["clarify"] = a.get("clarify_options") or []
+        return result
+
     if route == "NO_RETRIEVAL":
         result["timing"]["retrieve"] = time.time() - t1
-        result["text"] = SMALLTALK
-        result["notes"].append("ตอบทันที ไม่ค้นข้อมูล ไม่เรียกโมเดลตอบ")
+        canned, convo = smalltalk_plan(a, state)
+        if canned:
+            result["text"] = canned
+            result["notes"].append("ทักทาย — ตอบทันที ไม่เรียกโมเดล")
+            return result
+        t2 = time.time()
+        text, note = generate(query, convo, system_override=SMALLTALK_SYSTEM)
+        result["timing"]["generate"] = time.time() - t2
+        result["text"] = text or SMALLTALK_FALLBACK
+        result["notes"].append(note)
         return result
 
     if route == "LIVE_WEB":
@@ -221,7 +337,7 @@ def ask(query: str, history: list[dict] | None = None, use_rerank: bool = True,
             f"เช็กข้อมูลล่าสุดได้ที่ {ADMISSION_LINKS}")
         if ctx:
             extra, note = generate(q, ctx,
-                                   "5. ข้อมูลนี้อาจไม่ใช่ปีล่าสุด ให้เตือนผู้ถามด้วยทุกครั้ง")
+                                   "8. ข้อมูลนี้อาจไม่ใช่ปีล่าสุด ให้เตือนผู้ถามด้วยทุกครั้ง")
             if extra:
                 result["text"] += "\n\n— ข้อมูลที่มีในระบบ (อาจไม่ใช่ปีล่าสุด) —\n" + extra
                 result["notes"].append(note)
@@ -239,12 +355,11 @@ def ask(query: str, history: list[dict] | None = None, use_rerank: bool = True,
 
     elif route == "MULTI":
         subs = a.get("sub_queries") or [q]
-        blocks, srcs = [], []
-        for s in subs[:4]:
-            c, sr, _ = vector_context(s, None, top_k=4, use_rerank=use_rerank)
-            if c:
-                blocks.append(f"### เกี่ยวกับ: {s}\n{c}")
-                srcs.extend(sr)
+        blocks, srcs = multi_context(subs, use_rerank)
+        facts, fsrc = program_facts(a.get("program_filter") or [])
+        if facts:
+            blocks.insert(0, facts)
+            srcs = fsrc + srcs
         ctx = "\n\n".join(blocks)
         result["timing"]["retrieve"] = time.time() - t1
         result["sources"] = srcs
@@ -262,7 +377,7 @@ def ask(query: str, history: list[dict] | None = None, use_rerank: bool = True,
         return result
 
     t2 = time.time()
-    extra = ("5. ถ้าเป็นการเทียบหลายหลักสูตร ให้สรุปเป็นตารางเทียบกัน"
+    extra = ("8. ถ้าเป็นการเทียบหลายหลักสูตร ให้สรุปเป็นตารางเทียบกัน"
              if route == "MULTI" else "")
     text, note = generate(q, ctx, extra)
     result["timing"]["generate"] = time.time() - t2

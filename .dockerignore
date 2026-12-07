@@ -1,0 +1,26 @@
+# ความลับ — ห้ามติดเข้า image (ส่งผ่าน env_file ตอนรันแทน)
+.env
+.env.*
+!.env.example
+*.key
+
+# ของที่ image สร้างเองตอน build
+store/iote.db
+store/iote.db-*
+store/chunks.json
+store/embeddings.npz
+store/*.tmp
+
+# ไม่จำเป็นต่อการเสิร์ฟ
+.git
+.gitignore
+jod_chatbot_old/
+eval/
+reports/
+**/__pycache__
+*.py[cod]
+.venv/
+venv/
+.vscode/
+.idea/
+*.md

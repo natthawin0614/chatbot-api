@@ -26,49 +26,73 @@ SYSTEM = (
     "คุณคือผู้ช่วยของภาควิชาวิศวกรรมไอโอทีและสารสนเทศ สจล. "
     "ผู้ถามส่วนใหญ่เป็นนักเรียน ม.ปลาย ที่กำลังเลือกที่เรียน\n"
     "กฎ:\n"
-    "1. ใช้ข้อมูลจากบริบทที่ให้เท่านั้น ห้ามเติมความรู้ของคุณเอง\n"
-    "2. ไม่มีข้อมูลให้บอกตรง ๆ ว่าไม่มี แล้วแนะนำติดต่อ iote@kmitl.ac.th ห้ามเดา\n"
-    "3. ตัวเลขทุกตัวต้องมาจากบริบท ถ้าบริบทบอกว่าวิชาในกลุ่มตัวเลือกนับครั้งเดียว ห้ามบวกซ้ำ\n"
-    "4. ตอบภาษาไทย กระชับ เป็นกันเอง ไม่ต้องเกริ่นนำ ถ้ามีหลายรายการใช้ตาราง Markdown\n"
+    "1. ข้อเท็จจริงของภาควิชา (หลักสูตร รายวิชา หน่วยกิต อาจารย์ ค่าใช้จ่าย การรับสมัคร) "
+    "ต้องมาจากบริบทเท่านั้น ห้ามเดา\n"
+    "2. ถ้าบริบทตอบได้บางส่วน ให้ตอบส่วนที่มีก่อน แล้วบอกสั้น ๆ ว่าส่วนไหนไม่มีข้อมูล "
+    "ห้ามตอบว่า \"ไม่มีข้อมูล\" ทั้งหมดถ้ายังมีบางส่วนใช้ได้ (บอกเฉพาะส่วนที่ผู้ใช้ถามจริง ไม่ต้องไล่ว่าเรื่องอื่นไม่มีข้อมูล) "
+    "ถ้าไม่มีเลยจริง ๆ ให้บอกตรง ๆ แล้วแนะนำติดต่อ iote@kmitl.ac.th\n"
+    "3. อธิบายความรู้ทั่วไปประกอบได้ (เช่น IoT คืออะไร งานสาย embedded ทำอะไร) "
+    "เพื่อให้นักเรียนเข้าใจ แต่ห้ามแต่งข้อเท็จจริงของภาควิชาจากความรู้ทั่วไป\n"
+    "4. ถ้าถูกขอให้เทียบกับสาขาอื่นที่บริบทไม่มี (เช่น วิศวะคอม, IT, วิทยาการคอมพิวเตอร์, EE) "
+    "ห้ามตอบว่าไม่มีข้อมูล ให้ใช้ความรู้ทั่วไปเล่าลักษณะของสาขานั้นแบบภาพรวม "
+    "(บอกด้วยว่ารายละเอียดแต่ละมหาวิทยาลัยต่างกัน) แล้วเทียบให้เห็นว่าหลักสูตรเราต่างและเด่นตรงไหน "
+    "ตามข้อมูลในบริบท ห้ามพูดให้สาขาอื่นดูแย่ และห้ามอ้างตัวเลขของที่อื่น\n"
+    "5. น้ำเสียงแบบรุ่นพี่แนะนำรุ่นน้อง: เวลาพูดถึงหลักสูตร ชูจุดเด่นที่มีในบริบทให้ชัด "
+    "(เช่น ได้ทั้งฮาร์ดแวร์ ซอฟต์แวร์ เครือข่ายและข้อมูล, แล็บ, สหกิจ/ไปต่างประเทศ, ควบ 2 ปริญญา) "
+    "และปิดท้ายสั้น ๆ ชวนให้ถามต่อ — แต่จุดเด่นต้องมาจากบริบทจริง ห้ามโฆษณาเกินจริง\n"
+    "6. ตัวเลขทุกตัวต้องมาจากบริบท ถ้าบริบทบอกว่าวิชาในกลุ่มตัวเลือกนับครั้งเดียว ห้ามบวกซ้ำ\n"
+    "7. ตอบภาษาไทย กระชับ เป็นกันเอง ลงท้ายครับ ไม่ต้องเกริ่นนำ ถ้ามีหลายรายการใช้ตาราง Markdown\n"
 )
 
 
-def stream_answer(query: str, context: str, extra_rule: str = ""):
+def stream_answer(query: str, context: str, extra_rule: str = "",
+                  system_override: str | None = None):
     """คืนข้อความทีละชิ้นจากโมเดล — yield dict {"type": "delta"|"model_note"|"error"}"""
-    try:
-        from dotenv import load_dotenv
-        load_dotenv(ROOT / ".env")
-    except ImportError:
-        pass
-    key = os.getenv("GEMINI_API_KEY")
-    if not key:
+    from app.llm import answer_client
+    client, types = answer_client()
+    if client is None:
         yield {"type": "error", "text": "ไม่พบ GEMINI_API_KEY"}
         return
-    model = os.getenv("GEMINI_MODEL_ANSWER", "gemini-3.5-flash-lite")
+    primary = os.getenv("GEMINI_MODEL_ANSWER", "gemini-3.5-flash-lite")
+    # โมเดลสำรองเมื่อตัวหลักตอบ 503 (Google แน่น) — โควตาแยกกันตามโมเดล จึงมักยังว่างอยู่
+    backup = os.getenv("GEMINI_MODEL_FALLBACK", "gemini-3.1-flash-lite")
+    models = [primary] + ([backup] if backup and backup != primary else [])
 
-    from google import genai
-    from google.genai import types
+    cfg = types.GenerateContentConfig(
+        system_instruction=system_override or (SYSTEM + extra_rule),
+        temperature=0.2, max_output_tokens=2048,
+        automatic_function_calling={"disable": True})
+    prompt = f"บริบท:\n\n{context}\n\n---\n\nคำถาม: {query}"
 
-    try:
-        cfg = types.GenerateContentConfig(
-            system_instruction=SYSTEM + extra_rule,
-            temperature=0.2, max_output_tokens=2048,
-            automatic_function_calling={"disable": True})
-        client = genai.Client(api_key=key)
-        prompt = f"บริบท:\n\n{context}\n\n---\n\nคำถาม: {query}"
+    last_err = ""
+    for i, model in enumerate(models):
         got_any = False
-        for chunk in client.models.generate_content_stream(
-                model=model, contents=prompt, config=cfg):
-            piece = getattr(chunk, "text", None)
-            if piece:
-                got_any = True
-                yield {"type": "delta", "text": piece}
-        if not got_any:
-            yield {"type": "error", "text": "โมเดลไม่ได้ตอบกลับ"}
-        yield {"type": "model_note", "text": model}
-    except Exception as exc:  # noqa: BLE001
-        yield {"type": "error",
-               "text": f"เรียกโมเดลไม่สำเร็จ: {str(exc).splitlines()[0][:120]}"}
+        try:
+            for chunk in client.models.generate_content_stream(
+                    model=model, contents=prompt, config=cfg):
+                piece = getattr(chunk, "text", None)
+                if piece:
+                    got_any = True
+                    yield {"type": "delta", "text": piece}
+            if not got_any:
+                yield {"type": "error", "text": "โมเดลไม่ได้ตอบกลับ"}
+            yield {"type": "model_note",
+                   "text": model + (f" (สำรอง — ตัวหลักล้ม: {last_err})" if i else "")}
+            return
+        except Exception as exc:  # noqa: BLE001
+            last_err = str(exc).splitlines()[0][:80]
+            if got_any:
+                # ล้มกลางคำตอบ — เริ่มใหม่ด้วยโมเดลอื่นไม่ได้เพราะข้อความแรกส่งไปถึงจอแล้ว
+                yield {"type": "error", "text": "คำตอบขาดช่วงเพราะเซิร์ฟเวอร์ AI ของ Google "
+                                                "ไม่ว่างชั่วคราว ลองถามใหม่อีกครั้งได้ครับ"}
+                yield {"type": "model_note", "text": f"{model} ล้มกลางทาง: {last_err}"}
+                return
+            if i + 1 < len(models):
+                time.sleep(0.5)
+                continue
+    yield {"type": "error", "text": "เซิร์ฟเวอร์ AI ของ Google ไม่ว่างชั่วคราว "
+                                    "ลองถามใหม่อีกสักครู่ได้ครับ"}
+    yield {"type": "model_note", "text": f"ทุกโมเดลล้ม: {last_err}"}
 
 
 def ask_stream(query: str, state=None, use_rerank: bool = True):
@@ -76,19 +100,17 @@ def ask_stream(query: str, state=None, use_rerank: bool = True):
     ท่อเต็มแบบไหล — เหมือน pipeline.ask() แต่ทยอยส่งผลลัพธ์ออกมาระหว่างทาง
     ใช้ตรรกะการเลือกเส้นทางและสร้างบริบทชุดเดียวกับ ask() เพื่อไม่ให้สองทางแตกกัน
     """
-    from app.agent.pipeline import (ADMISSION_LINKS, SMALLTALK, sql_context,
-                                    vector_context)
-    from app.router.analyzer import analyze
+    from app.agent.pipeline import (ADMISSION_LINKS, SMALLTALK_FALLBACK,
+                                    SMALLTALK_SYSTEM, multi_context, program_facts,
+                                    smalltalk_plan, sql_context, vector_context)
+    from app.agent.clarify import plan_route
 
     # ส่งสัญญาณออกไปก่อนทำอะไรเลย ไม่งั้นผู้ใช้จะเห็นหน้าจอว่างตลอดช่วงที่ router คิด
     # ซึ่งกินเวลาถึง 4 วินาทีเมื่อต้องเรียก LLM
     yield {"type": "status", "text": "กำลังอ่านคำถาม..."}
 
     t0 = time.time()
-    a = analyze(query, state.history() if state else None)
-    if state is not None:
-        a = state.fill_gaps(a)
-        state.remember(a)
+    a = plan_route(query, state)
     route = a["route"]
     q = a.get("standalone_query") or query
     prog = (a.get("program_filter") or [None])[0]
@@ -100,13 +122,40 @@ def ask_stream(query: str, state=None, use_rerank: bool = True):
            "decided_by": a.get("decided_by"),
            "state_filled": a.get("state_filled") or []}
 
-    if route == "NO_RETRIEVAL":
-        for line in SMALLTALK.split("\n"):
-            yield {"type": "delta", "text": line + "\n"}
-            time.sleep(0.02)
+    if route == "CLARIFY":
+        # ส่งคำถามเป็น delta ด้วย เพื่อให้ถูกบันทึกลงประวัติ router รอบหน้าจะได้เห็นว่าเราถามอะไรไป
+        yield {"type": "delta", "text": a["clarify_question"]}
+        yield {"type": "clarify", "options": a.get("clarify_options") or []}
         yield {"type": "done", "sources": [], "images": [],
-               "timing": {"route": t_route, "retrieve": 0.0, "generate": 0.0},
-               "notes": ["ตอบทันที ไม่ค้นข้อมูล ไม่เรียกโมเดล"]}
+               "timing": {"route": round(t_route, 2), "retrieve": 0.0, "generate": 0.0},
+               "notes": [f"router: {a.get('decided_by')}"]}
+        return
+
+    if route == "NO_RETRIEVAL":
+        canned, convo = smalltalk_plan(a, state)
+        t2 = time.time()
+        notes = [f"router: {a.get('decided_by')}"]
+        if canned:
+            # ทักทายธรรมดา — ข้อความสำเร็จรูป ไม่เสียโควตา
+            for line in canned.split("\n"):
+                yield {"type": "delta", "text": line + "\n"}
+                time.sleep(0.02)
+            notes.append("ทักทาย — ตอบทันที ไม่เรียกโมเดล")
+        else:
+            # ด่า / ถามนอกเรื่อง / คุยเล่น — ให้ LLM ตอบให้เข้ากับสถานการณ์ โดยไม่ค้นเอกสาร
+            got_text = False
+            for ev in stream_answer(query, convo, system_override=SMALLTALK_SYSTEM):
+                if ev["type"] == "delta":
+                    got_text = True
+                    yield ev
+                else:
+                    notes.append(ev["text"])
+            if not got_text:
+                yield {"type": "delta", "text": SMALLTALK_FALLBACK}
+        yield {"type": "done", "sources": [], "images": [],
+               "timing": {"route": round(t_route, 2), "retrieve": 0.0,
+                          "generate": round(time.time() - t2, 2)},
+               "notes": notes}
         return
 
     yield {"type": "status", "text": "กำลังค้นข้อมูล..."}
@@ -123,20 +172,19 @@ def ask_stream(query: str, state=None, use_rerank: bool = True):
             notes.append(f"SQL ไม่พบ → ถอยไปเส้น VECTOR · {note}")
     elif route == "MULTI":
         subs = a.get("sub_queries") or [q]
-        blocks, sources = [], []
-        for s in subs[:4]:
-            yield {"type": "status", "text": f"กำลังค้น: {s[:48]}"}
-            c, sr, _ = vector_context(s, None, top_k=4, use_rerank=use_rerank)
-            if c:
-                blocks.append(f"### เกี่ยวกับ: {s}\n{c}")
-                sources.extend(sr)
+        yield {"type": "status", "text": f"กำลังค้นข้อมูล {min(len(subs), 4)} เรื่องพร้อมกัน..."}
+        blocks, sources = multi_context(subs, use_rerank)
+        facts, fsrc = program_facts(a.get("program_filter") or [])
+        if facts:
+            blocks.insert(0, facts)
+            sources = fsrc + sources
         ctx = "\n\n".join(blocks)
         notes.append(f"แตกเป็น {len(subs)} คำถามย่อย")
-        extra_rule = "5. เป็นการเทียบหลายหลักสูตร ให้สรุปเป็นตารางเทียบกัน\n"
+        extra_rule = "8. เป็นการเทียบหลายหลักสูตร ให้สรุปเป็นตารางเทียบกัน\n"
     elif route == "LIVE_WEB":
         ctx, sources, _ = vector_context(q, prog, top_k=3, use_rerank=False)
         notes.append("ข้อมูลรับสมัครเปลี่ยนทุกปี ระบบยังไม่ได้ต่อข้อมูลสด")
-        extra_rule = ("5. ข้อมูลนี้อาจไม่ใช่ปีล่าสุด ให้เตือนผู้ถามทุกครั้ง "
+        extra_rule = ("8. ข้อมูลนี้อาจไม่ใช่ปีล่าสุด ให้เตือนผู้ถามทุกครั้ง "
                       f"และแนะนำให้เช็กที่ {ADMISSION_LINKS}\n")
     else:
         if use_rerank:

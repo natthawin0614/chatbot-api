@@ -1,0 +1,20 @@
+# ใช้: cp .env.example .env  (ใส่ GEMINI_API_KEY)  แล้ว  docker compose up -d --build
+services:
+  chatbot:
+    build: .
+    image: nongauaniot:latest
+    container_name: nongauaniot
+    env_file: .env
+    environment:
+      HOST: 0.0.0.0          # ใน container ต้องเปิดรับทุก interface เสมอ ไม่ว่า .env จะตั้งอะไร
+      PORT: 8000
+    ports:
+      - "${PUBLISH_PORT:-8000}:8000"
+    restart: unless-stopped
+    # โมเดล embedding ใช้ RAM ~1.2 GB — กันเครื่องเล็กล่มทั้งเครื่อง
+    mem_limit: 3g
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
