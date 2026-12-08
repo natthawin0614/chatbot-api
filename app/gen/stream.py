@@ -82,7 +82,13 @@ def stream_answer(query: str, context: str, extra_rule: str = "",
         except Exception as exc:  # noqa: BLE001
             last_err = str(exc).splitlines()[0][:80]
             if got_any:
-                # ล้มกลางคำตอบ — เริ่มใหม่ด้วยโมเดลอื่นไม่ได้เพราะข้อความแรกส่งไปถึงจอแล้ว
+                if i + 1 < len(models):
+                    # ล้มกลางคำตอบ — สั่งให้ผู้รับล้างข้อความที่ส่งไปแล้ว แล้วให้โมเดลสำรองเขียนใหม่ทั้งหมด
+                    # (ต่อท้ายข้อความครึ่งเดียวของอีกโมเดลไม่ได้ ประโยคจะไม่ต่อกัน)
+                    yield {"type": "reset"}
+                    yield {"type": "model_note", "text": f"{model} ล้มกลางทาง: {last_err} → เขียนใหม่ด้วยตัวสำรอง"}
+                    time.sleep(0.5)
+                    continue
                 yield {"type": "error", "text": "คำตอบขาดช่วงเพราะเซิร์ฟเวอร์ AI ของ Google "
                                                 "ไม่ว่างชั่วคราว ลองถามใหม่อีกครั้งได้ครับ"}
                 yield {"type": "model_note", "text": f"{model} ล้มกลางทาง: {last_err}"}
@@ -147,6 +153,9 @@ def ask_stream(query: str, state=None, use_rerank: bool = True):
             for ev in stream_answer(query, convo, system_override=SMALLTALK_SYSTEM):
                 if ev["type"] == "delta":
                     got_text = True
+                    yield ev
+                elif ev["type"] == "reset":
+                    got_text = False
                     yield ev
                 else:
                     notes.append(ev["text"])

@@ -283,6 +283,8 @@ def generate(query: str, context: str, extra_rule: str = "",
     for ev in stream_answer(query, context, extra_rule, system_override=system_override):
         if ev["type"] == "delta":
             parts.append(ev["text"])
+        elif ev["type"] == "reset":
+            parts.clear()  # โมเดลหลักล้มกลางทาง ตัวสำรองกำลังเขียนใหม่ทั้งหมด
         else:
             notes.append(ev["text"])
     return "".join(parts).strip(), " · ".join(notes)

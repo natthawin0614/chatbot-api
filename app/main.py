@@ -119,6 +119,8 @@ def api_ask_stream(body: AskIn):
             for ev in ask_stream(text, state=state, use_rerank=True):
                 if ev["type"] == "delta":
                     answer_parts.append(ev["text"])
+                elif ev["type"] == "reset":
+                    answer_parts.clear()  # โมเดลล้มกลางทาง กำลังเขียนใหม่ — ไม่จำข้อความครึ่งเดียวลงประวัติ
                 if ev["type"] == "done":
                     for img in ev.get("images", []):
                         img["url"] = "/media/" + img["path"].replace("data source/", "", 1)
