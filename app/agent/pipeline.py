@@ -41,6 +41,13 @@ SMALLTALK = (
     "  • หลักสูตรควบ 2 ปริญญาต่างจากปกติยังไง")
 
 
+# ผู้ถามไม่ได้บอกหลักสูตร ระบบเลือกหลักสูตรปกติให้ (clarify.py) — ต้องบอกผู้ถามด้วยว่าตอบของหลักสูตรไหน
+DEFAULT_PROGRAM_RULE = (
+    "9. ผู้ถามไม่ได้ระบุหลักสูตร ข้อมูลนี้เป็นของหลักสูตรปกติ วศ.บ.วิศวกรรมระบบไอโอทีและสารสนเทศ 2569 "
+    "ให้บอกสั้น ๆ ตอนต้นว่าตอบตามหลักสูตรนี้ และปิดท้ายสั้น ๆ ว่ายังมีหลักสูตรสองปริญญา (IoT+ฟิสิกส์) "
+    "หลักสูตรต่อเนื่อง และ ป.โท/ป.เอก ถ้าสนใจหลักสูตรไหนถามต่อได้\n")
+
+
 GREET_AGAIN = "สวัสดีอีกครั้งครับ 😊 มีอะไรอยากถามเรื่องหลักสูตร รายวิชา หรืออาจารย์ต่อไหมครับ"
 
 SMALLTALK_FALLBACK = ("ขอโทษครับ เรื่องนี้ผมตอบให้ไม่ได้ ผมช่วยได้เรื่องหลักสูตร รายวิชา "
@@ -54,7 +61,10 @@ SMALLTALK_SYSTEM = (
     "แล้วชวนกลับมาถามเรื่องภาควิชา\n"
     "- คำถามนอกเรื่องหรือเรื่องที่ไม่มีทางรู้ (เช่น เรื่องส่วนตัวหรือรูปร่างหน้าตาของอาจารย์): "
     "บอกตรง ๆ ว่าไม่มีข้อมูลเรื่องนี้ ขำได้นิดหน่อยแต่ห้ามล้อเลียนบุคคล แล้วบอกว่าถามอะไรได้บ้าง\n"
-    "- ห้ามแต่งข้อมูลใด ๆ เกี่ยวกับภาควิชา หลักสูตร หรืออาจารย์\n")
+    "- ห้ามแต่งข้อมูลใด ๆ เกี่ยวกับภาควิชา หลักสูตร หรืออาจารย์\n"
+    "- ห้ามบอกตัวเลขใด ๆ เด็ดขาด เช่น ค่าเทอม จำนวนรับ คะแนน หน่วยกิต เงินเดือน "
+    "แม้จะเป็นตัวเลขประมาณหรือ \"โดยทั่วไป\" — ถ้าถูกถามเรื่องพวกนี้ ให้บอกว่าต้องเช็กข้อมูลก่อน "
+    "และชวนให้ถามใหม่แบบเจาะจง หรือติดต่อ iote@kmitl.ac.th\n")
 
 
 def smalltalk_plan(analysis: dict, state=None) -> tuple[str | None, str]:
@@ -210,13 +220,75 @@ def sql_context(analysis: dict) -> tuple[str, list[dict], list[dict]]:
                 parts.append(f"  {pl} (วิชาเฉพาะแผน รวม {total} หน่วยกิต):\n" + "\n".join(
                     f"    เทอม {r['semester']} {r['code']} {r['name_en'] or r['name_th']} {r['credits']} หน่วยกิต"
                     + (" [เลือก 1 ในกลุ่มนี้]" if r["choice_group"] else "") for r in rows))
+            # หน่วยกิตรายเทอมและรายปี — เดิมไม่ส่งไป ถาม "ปี 1 ทั้งปีกี่หน่วยกิต" เลยตอบว่าไม่มีข้อมูล
+            by_term = term_credits(pid, info["plans"])
+            if by_term:
+                parts.append("  หน่วยกิตรายภาคเรียน (คำนวณจากตารางรายวิชา):\n" + "\n".join(by_term))
             sources.append({"where": f"ทะเบียนหลักสูตร · {info['name']}",
                             "detail": info["source"], "verified": bool(info["verified"])})
+            if not info["total_credits"]:
+                # ตารางไม่มีหน่วยกิตรวม (ป.โท/เอก, ต่อเนื่อง) แต่เอกสาร/เว็บเขียนไว้ — ถอยไปค้นมาเสริม
+                doc, dsrc = credit_docs(info["name"], pid)
+                if doc:
+                    parts.append(f"  ข้อความจากเอกสาร/เว็บเรื่องหน่วยกิตของ {info['name']}:\n{doc}")
+                    sources.extend(dsrc)
         if analysis.get("needs_image") and info.get("curriculum_map"):
             images.append({"path": info["curriculum_map"]["path"],
                            "caption": info["curriculum_map"]["caption"]})
 
     return "\n\n".join(parts), sources, images
+
+
+def term_credits(pid: str, plans: list[str]) -> list[str]:
+    """
+    หน่วยกิตแต่ละภาคเรียน + รวมรายปี ของหลักสูตรหนึ่ง (เฉพาะหลักสูตรที่มีตารางรายเทอม)
+    เทอมที่แผนการเรียนต่างกันรายงานแยกแผน — ไม่งั้นวิชาทั้งสองแผนจะถูกบวกรวมจนเกินจริง
+    """
+    from app.retrieve.sql_lookup import program_info, semester_plan
+
+    info = program_info(pid)
+    sems = [s for s in (info or {}).get("semesters") or [] if re.fullmatch(r"\d/\d", s)]
+    if not sems:
+        return []
+    keys = [pl.split(":")[-1].strip() for pl in plans] or [None]
+    year: dict[tuple[str, str | None], int] = {}
+    lines = []
+    for sem in sems:
+        per = {k: semester_plan(pid, sem, k)["credits"] for k in keys}
+        if len(set(per.values())) == 1:
+            lines.append(f"    {sem}: {next(iter(per.values()))} หน่วยกิต")
+        else:
+            lines.append(f"    {sem}: " + " / ".join(f"แผน {k} {v}" for k, v in per.items()) + " หน่วยกิต")
+        for k, v in per.items():
+            year[(sem[0], k)] = year.get((sem[0], k), 0) + v
+    for y in sorted({y for y, _ in year}):
+        per = {k: year[(y, k)] for k in keys}
+        lines.append(f"    รวมปี {y}: " + (f"{next(iter(per.values()))} หน่วยกิต" if len(set(per.values())) == 1
+                     else " / ".join(f"แผน {k} {v}" for k, v in per.items()) + " หน่วยกิต"))
+    return lines
+
+
+def credit_docs(name: str, pid: str) -> tuple[str, list[dict]]:
+    """
+    หาหน่วยกิตรวมจากเอกสาร/เว็บ เมื่อทะเบียนไม่มีตัวเลขนี้ (ป.โท/เอก, หลักสูตรต่อเนื่อง)
+    ใช้ค้นข้อความตรง ๆ หาคำว่า "ตลอดหลักสูตร" — แม่นกว่าค้นความหมาย ซึ่งเคยได้หน้าที่มี 48 แต่ตกหน้าที่มี 72
+    ข้อมูลเว็บไม่ได้ผูกรหัสหลักสูตร จึงจับคู่ด้วยชื่อสาขาแทน
+    """
+    m = re.search(r"(วิศวกรรม[^\s(]+|เอไอโอที[^\s(]*)", name)
+    core = m.group(1) if m else name
+    with sqlite3.connect(DB_PATH) as con:
+        rows = con.execute("""
+            SELECT content, COALESCE(url, source_label), COALESCE(program_id, doc_type) FROM chunks
+            WHERE (program_id = ? OR (program_id IS NULL AND content LIKE ?))
+              AND content LIKE '%ตลอดหลักสูตร%' AND content LIKE '%หน่วยกิต%'
+            ORDER BY (program_id IS NULL), id LIMIT 4""", (pid, f"%{core}%")).fetchall()
+    snippets, sources = [], []
+    for content, where, detail in rows:
+        flat = re.sub(r"\s+", " ", content)
+        i = flat.find("ตลอดหลักสูตร")
+        snippets.append(f"    แหล่ง: {where}\n    ...{flat[max(0, i - 200):i + 250]}...")
+        sources.append({"where": where, "detail": detail})
+    return "\n".join(snippets), sources
 
 
 def multi_context(subs: list[str], use_rerank: bool = True) -> tuple[list[str], list[dict]]:
@@ -379,8 +451,10 @@ def ask(query: str, history: list[dict] | None = None, use_rerank: bool = True,
         return result
 
     t2 = time.time()
-    extra = ("8. ถ้าเป็นการเทียบหลายหลักสูตร ให้สรุปเป็นตารางเทียบกัน"
+    extra = ("8. ถ้าเป็นการเทียบหลายหลักสูตร ให้สรุปเป็นตารางเทียบกัน\n"
              if route == "MULTI" else "")
+    if a.get("default_program"):
+        extra += DEFAULT_PROGRAM_RULE
     text, note = generate(q, ctx, extra)
     result["timing"]["generate"] = time.time() - t2
     result["text"] = text or "(โมเดลไม่ได้ตอบกลับ)"

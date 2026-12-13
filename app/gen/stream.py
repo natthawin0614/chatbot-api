@@ -106,7 +106,7 @@ def ask_stream(query: str, state=None, use_rerank: bool = True):
     ท่อเต็มแบบไหล — เหมือน pipeline.ask() แต่ทยอยส่งผลลัพธ์ออกมาระหว่างทาง
     ใช้ตรรกะการเลือกเส้นทางและสร้างบริบทชุดเดียวกับ ask() เพื่อไม่ให้สองทางแตกกัน
     """
-    from app.agent.pipeline import (ADMISSION_LINKS, SMALLTALK_FALLBACK,
+    from app.agent.pipeline import (ADMISSION_LINKS, DEFAULT_PROGRAM_RULE, SMALLTALK_FALLBACK,
                                     SMALLTALK_SYSTEM, multi_context, program_facts,
                                     smalltalk_plan, sql_context, vector_context)
     from app.agent.clarify import plan_route
@@ -201,6 +201,8 @@ def ask_stream(query: str, state=None, use_rerank: bool = True):
         ctx, sources, note = vector_context(q, prog, use_rerank=use_rerank)
         notes.append(note)
 
+    if a.get("default_program"):
+        extra_rule += DEFAULT_PROGRAM_RULE
     t_retrieve = time.time() - t1
 
     if not (ctx or "").strip():

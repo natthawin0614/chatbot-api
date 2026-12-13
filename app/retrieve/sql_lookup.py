@@ -52,7 +52,33 @@ _NAME_ALIASES = {"INTERNET OF THINGS": "IOT", "INTRODUCTION": "INTRO",
                  "การเขียนโปรแกรม": "PROGRAMMING PROG", "สหกิจ": "CO-OP COOP",
                  "โครงงาน": "PROJECT", "ไอโอที": "IOT", "วงจร": "CIRCUIT CIRCUITS",
                  "ไฟฟ้า": "ELECTRICAL ELEC", "ดิจิทัล": "DIGITAL", "เครือข่าย": "NETWORK NETWORKS",
-                 "ฐานข้อมูล": "DATABASE", "ความปลอดภัย": "SECURITY", "ไร้สาย": "WIRELESS"}
+                 "ฐานข้อมูล": "DATABASE", "ความปลอดภัย": "SECURITY", "ไร้สาย": "WIRELESS",
+                 # เพิ่ม 13 ธ.ค. 2569 — คำที่นักเรียนใช้ถาม แต่เดิมหาวิชา 2569 ไม่เจอ
+                 # (ถาม "วิชาไซเบอร์" / "มีวิชา AI ไหม" แล้วบอตตอบว่าไม่มี ทั้งที่มี CYB SECU, AIOT)
+                 "ไซเบอร์": "CYBER", "ปัญญาประดิษฐ์": "AI", "เอไอ": "AI", "คลาวด์": "CLOUD",
+                 "ฝึกงาน": "TRAINING", "ฝังตัว": "EMBEDDED", "ไมโครคอนโทรลเลอร์": "MICROCONTROLLER",
+                 "เซนเซอร์": "SENSOR", "โครงสร้างข้อมูล": "DATA STRUCTURE", "อัลกอริทึม": "ALGORITHM",
+                 "ความน่าจะเป็น": "PROBABILITY", "สถิติ": "STATISTICS", "แอปพลิเคชัน": "APPLICATION",
+                 "มือถือ": "MOBILE", "โมบาย": "MOBILE", "ระบบปฏิบัติการ": "OPERATING",
+                 "สัมมนา": "SEMINAR", "อุตสาหกรรม": "INDUSTRIAL", "ต่างประเทศ": "ABROAD OVERSEAS",
+                 "เขียนแบบ": "DRAWING", "เว็บ": "WEB", "แมชชีนเลิร์นนิง": "AI",
+                 "MACHINE LEARNING": "AI"}
+
+# ชื่อวิชาหลักสูตร 2569 เป็นตัวย่อจากผังหลักสูตร ("CYB SECU", "AIOT") ไม่มีชื่อไทยหรือชื่อเต็ม
+# ขยายตัวย่อในชื่อวิชาให้เป็นคำเต็มก่อนเทียบ คำค้นแบบเต็ม/แปลจากไทยจึงตรงได้
+_ABBR_EXPAND = {"CYB": "CYBER", "SECU": "SECURITY", "AIOT": "AI IOT", "IIOT": "INDUSTRIAL IOT",
+                "DATACOM": "DATA COMMUNICATION", "PROG": "PROGRAMMING", "STRUCT": "STRUCTURE",
+                "ST": "STRUCTURE", "ALGO": "ALGORITHM", "MICRO": "MICROCONTROLLER",
+                "EMBED": "EMBEDDED", "MOB": "MOBILE", "APP": "APPLICATION", "DEV": "DEVELOPMENT",
+                "OS": "OPERATING SYSTEM", "ORG": "ORGANIZATION", "SEN": "SENSOR",
+                "PHYS": "PHYSICS", "STAT": "STATISTICS", "PROB": "PROBABILITY",
+                "DISCR": "DISCRETE", "MATH": "MATHEMATICS", "CIR": "CIRCUIT", "CIRCT": "CIRCUIT",
+                "TRNG": "TRAINING", "STDY": "STUDY", "ABRD": "ABROAD", "OVRSEA": "OVERSEAS",
+                "IND": "INDUSTRIAL", "NETWRK": "NETWORK", "NET": "NETWORK", "ANA": "ANALYSIS",
+                "ANAL": "ANALYSIS", "PRINC": "PRINCIPLES", "PLC": "PROGRAMMABLE LOGIC CONTROLLER",
+                "OOP": "OBJECT ORIENTED PROGRAMMING", "SYS": "SYSTEM", "DIGI": "DIGITAL",
+                "SEMICON": "SEMICONDUCTOR", "EMAG": "ELECTROMAGNETIC", "MODER": "MODERN",
+                "OPT": "OPTICS", "TR": "TRANSDUCER", "DE": "DESIGN"}
 
 
 def find_course_by_name(name: str, limit: int = 8) -> list[dict]:
@@ -78,9 +104,12 @@ def find_course_by_name(name: str, limit: int = 8) -> list[dict]:
     need = max(1, (len(set(original)) + 1) // 2)
     scored = []
     for r in rows:
-        hay = f" {(r['name_en'] or '').upper()} {r['name_th'] or ''} "
-        hay_words = set(re.split(r"[\s,()/-]+", hay))
-        # คำภาษาอังกฤษต้องตรงทั้งคำ ("AI" ไม่ควรตรง "AIOT") ภาษาไทยไม่มีเว้นวรรคจึงใช้ substring
+        en = (r['name_en'] or '').upper()
+        en += " " + " ".join(_ABBR_EXPAND.get(w, "") for w in re.split(r"[\s,()/&-]+", en))
+        hay = f" {en} {r['name_th'] or ''} "
+        hay_words = set(re.split(r"[\s,()/&-]+", hay))
+        # คำภาษาอังกฤษต้องตรงทั้งคำ ("AI" ไม่ตรง "AIR") ภาษาไทยไม่มีเว้นวรรคจึงใช้ substring
+        # AIOT ถูกขยายเป็น "AI IOT" ข้างบน ถาม "วิชา AI" จึงเจอวิชา AIoT — ตั้งใจ เพราะเป็นวิชา AI จริง
         score = sum(1 for w in set(words)
                     if (w in hay_words if w.isascii() else w in hay))
         if score >= need:
