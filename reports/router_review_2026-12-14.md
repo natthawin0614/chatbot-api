@@ -3,6 +3,9 @@
 เขียนต่อจากผลประเมิน 40 ข้อใน `evaluation/prospective_2026-12-14/`
 อ่านไฟล์นี้ก่อนแก้ branch `fix/docker-torch-stream-fallback` ต่อ
 
+> **อัปเดต 14 ธ.ค. (รอบ 2):** เพิ่มตารางข้อเท็จจริง + Contextual Retrieval แล้ว (ข้อ 6)
+> **คนที่มาทำต่อ: ข้ามไปอ่านข้อ 7 ก่อน** — มีสถานะงานและ prompt สำหรับวางใน Claude Code
+
 ## 0. สิ่งที่ตัดสินใจแล้ว
 
 | เรื่อง | ตัดสินใจ |
@@ -168,3 +171,53 @@ python -m eval.run_prospective --judge          # ยิงคำถาม + ต
   2. อย่าเขียนแบบปฏิเสธ เช่น "ไม่ใช่หลักสูตรปริญญาตรี" — ดัชนีคำยังเห็นคำว่า "ปริญญาตรี" แล้วดึงเอกสาร ป.เอก ขึ้นมา
 - ผลวัดการค้น 8 คำถาม (ไม่มี rerank): ไม่มีข้อไหนแย่ลงจากเดิม, คำถามอาชีพดึงหน้าอาชีพขึ้นมาครบขึ้น — **ผลต่างไม่มาก** เพราะ chunk เดิมมีหัว (หลักสูตร · ไฟล์ · หน้า) อยู่แล้ว งานที่แก้ปัญหาจริงคือตารางข้างบน
 - ถ้า rebuild index: `python -m pipeline.index.chunker && python -m pipeline.index.build_db && python -m pipeline.index.embed --model intfloat/multilingual-e5-base` (ค่าเริ่มต้นของ `embed.py` คือ bge-m3 ซึ่ง**ไม่ตรง**กับ index ปัจจุบัน — ดูข้อ 7 ในตารางข้อ 5)
+
+---
+
+## 7. ส่งต่อให้คนทำต่อ (อ่านข้อนี้ก่อน)
+
+### สถานะ ณ ตอนนี้ (branch `review/router-2026-12-14`)
+| งาน | สถานะ |
+|---|---|
+| Docker แก้ torch ≥ 2.6, stream fallback, แก้ทักทาย+คำถาม (`_after_greeting`) | ✅ เสร็จ (commit ของเพื่อนบน `fix/docker-torch-stream-fallback`) |
+| ตาราง `program_facts` + router `facts` (ค่าเทอม/จำนวนรับ/เกณฑ์คะแนน/ติดต่อ) | ✅ เสร็จ ทดสอบกับ Gemini 6 ข้อ ตอบถูกทุกข้อ |
+| Contextual Retrieval (`store/chunk_context.json`) | ✅ เสร็จ ครบ 760 chunk |
+| ชุดทดสอบ 40 ข้อ หลังเพิ่มข้อ 6 | ❌ **ยังไม่ได้รัน** (เครื่องฝั่งเราแรมไม่พอ ถูกหยุดกลางทาง) |
+| เอาระบบถามกลับกลับมา + แก้ R2, R3, R6 | ❌ ยังไม่ทำ (ข้อ 5 ลำดับ 1–4) |
+| `--judge` (LLM-as-judge) | ❌ ยังไม่ทำ (ข้อ 4) |
+| ยืนยันจำนวนรับ Portfolio 35 หรือ 75 คน | ❓ รอคนยืนยัน (ข้อ 6) |
+
+### ลำดับที่แนะนำ
+1. `docker compose build && docker compose up -d` (index สร้างใหม่ตอน build — ไฟล์ `store/program_facts.json` และ `store/chunk_context.json` ถูกใช้อัตโนมัติ ไม่ต้องทำอะไรเพิ่ม)
+2. รันชุด 40 ข้อ `python -m eval.run_prospective --url http://localhost:8000` เทียบกับผลเดิมใน `evaluation/prospective_2026-12-14/` — ข้อที่ควรดีขึ้นคือคำถามค่าเทอม/จำนวนรับ/ที่ตั้ง
+3. ทำข้อ 5 ลำดับ 1–4 (ระบบถามกลับ + R2/R3/R6) แล้วรัน 40 ข้อซ้ำ
+4. ทำ `--judge` (ข้อ 4)
+5. เปิด PR เข้า `main` — **อย่า merge เอง ให้เจ้าของ repo ดูก่อน**
+
+### ข้อควรระวัง
+- `.env` มี `GEMINI_API_KEY` ห้าม commit (อยู่ใน `.gitignore` แล้ว)
+- rebuild index นอก Docker ต้องใส่ `--model intfloat/multilingual-e5-base` ทุกครั้ง (ค่าเริ่มต้นของ `embed.py` เป็น bge-m3 คนละมิติกับ index)
+- แก้ตัวเลขในตาราง → แก้ `store/program_facts.json` แล้ว `python -m pipeline.index.build_db` (ไม่ต้อง embed ใหม่)
+- แก้บริบท → แก้ `store/chunk_context.json` แล้วรันครบสามขั้น (chunker → build_db → embed) · หลักเขียนอยู่ใน `_about` ของไฟล์
+
+### Prompt สำหรับวางใน Claude Code (ก๊อปทั้งก้อน)
+```
+ผมทำต่อโปรเจกต์แชตบอต IoTE KMITL (RAG: FastAPI + SQLite FTS5 + e5-base + Gemini)
+ทำงานบน branch review/router-2026-12-14 (ห้ามแก้ main โดยตรง)
+
+อ่าน reports/router_review_2026-12-14.md ทั้งไฟล์ก่อน โดยเฉพาะข้อ 0 (สิ่งที่ตัดสินใจแล้ว),
+ข้อ 2 (ความเสี่ยง R1–R12), ข้อ 5 (งานที่ต้องทำ), ข้อ 6 (ตารางข้อเท็จจริง) และข้อ 7 (สถานะ)
+
+งานรอบนี้ ทำตามลำดับ:
+1. รันชุดทดสอบ 40 ข้อ (eval/run_prospective.py) กับเซิร์ฟเวอร์ปัจจุบัน แล้วสรุปเทียบกับ
+   evaluation/prospective_2026-12-14/ ว่าข้อไหนดีขึ้น/แย่ลง
+2. เอาระบบถามกลับ (clarify) กลับมา — ดูเวอร์ชันเดิมได้จาก `git show 5f1fdea:app/agent/clarify.py`
+   ถามกลับเฉพาะ intent course/program ที่ไม่ระบุหลักสูตร ห้ามถามกับคำถามอาชีพ/ฝึกงาน/เรียนไหวไหม
+   และห้ามถามกับ intent facts (ตารางแสดงทุกหลักสูตรอยู่แล้ว)
+3. แก้ R2, R3, R6 ตามที่อธิบายในข้อ 2
+4. รัน 40 ข้อซ้ำ แล้วอัปเดตข้อ 7 ในรายงานนี้ (สถานะ + ผล)
+5. เพิ่ม --judge ใน eval/run_prospective.py ตามสเปกข้อ 4
+
+ข้อห้าม: ห้าม commit .env, ห้าม merge เข้า main, rebuild index ต้องใช้ --model intfloat/multilingual-e5-base
+ตอบเป็นภาษาไทย
+```
