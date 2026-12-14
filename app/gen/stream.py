@@ -43,7 +43,9 @@ SYSTEM = (
     "5. น้ำเสียงแบบรุ่นพี่แนะนำรุ่นน้อง: เวลาพูดถึงหลักสูตร ชูจุดเด่นที่มีในบริบทให้ชัด "
     "(เช่น ได้ทั้งฮาร์ดแวร์ ซอฟต์แวร์ เครือข่ายและข้อมูล, แล็บ, สหกิจ/ไปต่างประเทศ, ควบ 2 ปริญญา) "
     "และปิดท้ายสั้น ๆ ชวนให้ถามต่อ — แต่จุดเด่นต้องมาจากบริบทจริง ห้ามโฆษณาเกินจริง\n"
-    "6. ตัวเลขทุกตัวต้องมาจากบริบท ถ้าบริบทบอกว่าวิชาในกลุ่มตัวเลือกนับครั้งเดียว ห้ามบวกซ้ำ\n"
+    "6. ตัวเลขทุกตัวต้องมาจากบริบท ถ้าบริบทบอกว่าวิชาในกลุ่มตัวเลือกนับครั้งเดียว ห้ามบวกซ้ำ "
+    "ถ้าตัวเลขในเอกสารขัดกับ \"ข้อมูลทางการจากทะเบียน\" ให้เชื่อทะเบียน "
+    "และห้ามเอาตัวเลขจากเอกสารที่ติดป้าย [ฉบับเก่า] มาตอบเป็นของหลักสูตรปัจจุบัน\n"
     "7. ตอบภาษาไทย กระชับ เป็นกันเอง ลงท้ายครับ ไม่ต้องเกริ่นนำ ถ้ามีหลายรายการใช้ตาราง Markdown\n"
 )
 
@@ -110,7 +112,7 @@ def ask_stream(query: str, state=None, use_rerank: bool = True):
     ใช้ตรรกะการเลือกเส้นทางและสร้างบริบทชุดเดียวกับ ask() เพื่อไม่ให้สองทางแตกกัน
     """
     from app.agent.pipeline import (ADMISSION_LINKS, SMALLTALK_FALLBACK,
-                                    SMALLTALK_SYSTEM, NO_DOCS_CONTEXT, canned_no_data, multi_context,
+                                    SMALLTALK_SYSTEM, NO_DOCS_CONTEXT, canned_no_data, multi_context, multi_programs,
                                     program_facts, table_facts,
                                     smalltalk_plan, sql_context, vector_context)
     from app.agent.clarify import plan_route
@@ -187,7 +189,7 @@ def ask_stream(query: str, state=None, use_rerank: bool = True):
         subs = a.get("sub_queries") or [q]
         yield {"type": "status", "text": f"กำลังค้นข้อมูล {min(len(subs), 4)} เรื่องพร้อมกัน..."}
         blocks, sources = multi_context(subs, use_rerank)
-        facts, fsrc = program_facts(a.get("program_filter") or [])
+        facts, fsrc = program_facts(multi_programs(a, q, subs))
         if facts:
             blocks.insert(0, facts)
             sources = fsrc + sources

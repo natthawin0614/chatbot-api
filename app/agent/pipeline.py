@@ -360,6 +360,17 @@ def multi_context(subs: list[str], use_rerank: bool = True) -> tuple[list[str], 
     return blocks, sources
 
 
+def multi_programs(a: dict, query: str, subs: list[str]) -> list[str]:
+    """
+    หลักสูตรที่คำถามเทียบกัน — router มักปล่อย program_filter ว่างในเส้น MULTI
+    แล้วตัวเลขทางการจากทะเบียนจึงไม่ถูกแนบ LLM ไปหยิบตัวเลขจากเอกสารฉบับเก่าแทน (H01 ตอบ 135)
+    """
+    from app.router.fastpath import detect_program
+    if a.get("program_filter"):
+        return a["program_filter"]
+    return detect_program(" ".join([query, *subs]))
+
+
 def program_facts(program_ids: list[str]) -> tuple[str, list[dict]]:
     """
     ตัวเลขทางการของหลักสูตรที่กำลังเทียบ (หน่วยกิตรวม แผนการเรียน จำนวนวิชา) จากทะเบียน
@@ -384,10 +395,27 @@ def vector_context(query: str, program_id: str | None, top_k: int = 5,
     else:
         hits = hits[:top_k]
     text = "\n\n---\n\n".join(
-        f"แหล่ง: {h.get('url') or h.get('source_label')}\n{h['content']}" for h in hits)
+        f"แหล่ง: {h.get('url') or h.get('source_label')}\n{doc_label(h.get('program_id'))}{h['content']}"
+        for h in hits)
     sources = [{"where": h.get("url") or h.get("source_label"),
                 "detail": h.get("program_id") or h.get("doc_type")} for h in hits]
     return text, sources, note
+
+
+def doc_label(program_id: str | None) -> str:
+    """
+    ป้ายบอก LLM ว่าเอกสารชิ้นนี้เป็นของหลักสูตรฉบับไหน
+    เอกสารบรรยายมีแต่ฉบับเก่า (2565/2566) — ไม่ติดป้าย LLM เคยหยิบ "135 หน่วยกิต" ของ 2565
+    มาตอบเป็นของหลักสูตรปกติ 2569 (จริง 138) เพราะแยกไม่ออกว่าเอกสารเป็นของฉบับไหน
+    """
+    from app.retrieve.hybrid import DOC_FALLBACK
+    if not program_id:
+        return ""
+    newer = next((new for new, olds in DOC_FALLBACK.items() if program_id in olds), None)
+    if newer:
+        return (f"[เอกสารหลักสูตรฉบับเก่า {program_id} — ปัจจุบันใช้ฉบับ {newer} แล้ว "
+                "ใช้ได้เฉพาะเนื้อหาบรรยาย ห้ามใช้หน่วยกิต/รายวิชา/ตัวเลขจากส่วนนี้เป็นของฉบับปัจจุบัน]\n")
+    return f"[เอกสารหลักสูตร {program_id}]\n"
 
 
 NO_DOCS_CONTEXT = ("(ค้นเอกสารของภาควิชาแล้ว ไม่พบส่วนที่เกี่ยวข้องกับคำถามนี้ — "
@@ -492,7 +520,7 @@ def ask(query: str, history: list[dict] | None = None, use_rerank: bool = True,
     elif route == "MULTI":
         subs = a.get("sub_queries") or [q]
         blocks, srcs = multi_context(subs, use_rerank)
-        facts, fsrc = program_facts(a.get("program_filter") or [])
+        facts, fsrc = program_facts(multi_programs(a, q, subs))
         if facts:
             blocks.insert(0, facts)
             srcs = fsrc + srcs
