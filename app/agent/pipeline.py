@@ -41,13 +41,6 @@ SMALLTALK = (
     "  • หลักสูตรควบ 2 ปริญญาต่างจากปกติยังไง")
 
 
-# ผู้ถามไม่ได้บอกหลักสูตร ระบบเลือกหลักสูตรปกติให้ (clarify.py) — ต้องบอกผู้ถามด้วยว่าตอบของหลักสูตรไหน
-DEFAULT_PROGRAM_RULE = (
-    "9. ผู้ถามไม่ได้ระบุหลักสูตร ข้อมูลนี้เป็นของหลักสูตรปกติ วศ.บ.วิศวกรรมระบบไอโอทีและสารสนเทศ 2569 "
-    "ให้บอกสั้น ๆ ตอนต้นว่าตอบตามหลักสูตรนี้ และปิดท้ายสั้น ๆ ว่ายังมีหลักสูตรสองปริญญา (IoT+ฟิสิกส์) "
-    "หลักสูตรต่อเนื่อง และ ป.โท/ป.เอก ถ้าสนใจหลักสูตรไหนถามต่อได้\n")
-
-
 GREET_AGAIN = "สวัสดีอีกครั้งครับ 😊 มีอะไรอยากถามเรื่องหลักสูตร รายวิชา หรืออาจารย์ต่อไหมครับ"
 
 SMALLTALK_FALLBACK = ("ขอโทษครับ เรื่องนี้ผมตอบให้ไม่ได้ ผมช่วยได้เรื่องหลักสูตร รายวิชา "
@@ -397,6 +390,21 @@ def vector_context(query: str, program_id: str | None, top_k: int = 5,
     return text, sources, note
 
 
+NO_DOCS_CONTEXT = ("(ค้นเอกสารของภาควิชาแล้ว ไม่พบส่วนที่เกี่ยวข้องกับคำถามนี้ — "
+                   "ห้ามแต่งข้อเท็จจริงของภาควิชา แต่ตอบส่วนที่เป็นความรู้ทั่วไปได้ตามกฎข้อ 3-4)")
+
+
+def canned_no_data(query: str) -> bool:
+    """
+    ค้นไม่เจออะไรเลย — ตอบข้อความ "ไม่มีข้อมูล" สำเร็จรูปไหม
+    ใช้เฉพาะคำถามข้อเท็จจริงของภาค (ตัวเลข/หลักสูตร/รับสมัคร) คำถามเทียบสาขาหรือเรื่องทั่วไป
+    ให้ LLM ตอบด้วยความรู้ทั่วไปต่อ — เดิมตอบสำเร็จรูปทุกครั้ง กฎ "เทียบกับสาขาอื่น" เลยไม่เคยทำงาน (R3)
+    """
+    from app.agent.clarify import FACT_RE
+    from app.router.fastpath import COMPARE_RE
+    return bool(FACT_RE.search(query)) and not COMPARE_RE.search(query)
+
+
 def generate(query: str, context: str, extra_rule: str = "",
              system_override: str | None = None) -> tuple[str, str]:
     """
@@ -504,15 +512,16 @@ def ask(query: str, history: list[dict] | None = None, use_rerank: bool = True,
         result["notes"].append(note)
 
     if not ctx.strip():
-        result["text"] = ("ไม่มีข้อมูลส่วนนี้ในระบบครับ "
-                          "ลองติดต่อภาควิชาที่ iote@kmitl.ac.th ดูนะครับ")
-        return result
+        if canned_no_data(q):
+            result["text"] = ("ไม่มีข้อมูลส่วนนี้ในระบบครับ "
+                              "ลองติดต่อภาควิชาที่ iote@kmitl.ac.th ดูนะครับ")
+            return result
+        ctx = NO_DOCS_CONTEXT
+        result["notes"].append("ไม่พบเอกสาร → ให้ LLM ตอบด้วยความรู้ทั่วไป")
 
     t2 = time.time()
     extra = ("8. ถ้าเป็นการเทียบหลายหลักสูตร ให้สรุปเป็นตารางเทียบกัน\n"
              if route == "MULTI" else "")
-    if a.get("default_program"):
-        extra += DEFAULT_PROGRAM_RULE
     text, note = generate(q, ctx, extra)
     result["timing"]["generate"] = time.time() - t2
     result["text"] = text or "(โมเดลไม่ได้ตอบกลับ)"

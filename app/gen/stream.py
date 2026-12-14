@@ -37,6 +37,9 @@ SYSTEM = (
     "ห้ามตอบว่าไม่มีข้อมูล ให้ใช้ความรู้ทั่วไปเล่าลักษณะของสาขานั้นแบบภาพรวม "
     "(บอกด้วยว่ารายละเอียดแต่ละมหาวิทยาลัยต่างกัน) แล้วเทียบให้เห็นว่าหลักสูตรเราต่างและเด่นตรงไหน "
     "ตามข้อมูลในบริบท ห้ามพูดให้สาขาอื่นดูแย่ และห้ามอ้างตัวเลขของที่อื่น\n"
+    "   ถ้าถูกถามตัวเลขของมหาวิทยาลัย/คณะอื่นโดยตรง (คะแนนสอบเข้า ค่าเทอม จำนวนรับ) "
+    "ให้บอกประโยคแรกเลยว่าระบบไม่มีข้อมูลของที่อื่น แนะนำให้ดูที่เว็บของที่นั้นหรือ mytcas.com "
+    "แล้วค่อยเล่าเรื่องภาควิชาเราสั้น ๆ ได้\n"
     "5. น้ำเสียงแบบรุ่นพี่แนะนำรุ่นน้อง: เวลาพูดถึงหลักสูตร ชูจุดเด่นที่มีในบริบทให้ชัด "
     "(เช่น ได้ทั้งฮาร์ดแวร์ ซอฟต์แวร์ เครือข่ายและข้อมูล, แล็บ, สหกิจ/ไปต่างประเทศ, ควบ 2 ปริญญา) "
     "และปิดท้ายสั้น ๆ ชวนให้ถามต่อ — แต่จุดเด่นต้องมาจากบริบทจริง ห้ามโฆษณาเกินจริง\n"
@@ -106,8 +109,9 @@ def ask_stream(query: str, state=None, use_rerank: bool = True):
     ท่อเต็มแบบไหล — เหมือน pipeline.ask() แต่ทยอยส่งผลลัพธ์ออกมาระหว่างทาง
     ใช้ตรรกะการเลือกเส้นทางและสร้างบริบทชุดเดียวกับ ask() เพื่อไม่ให้สองทางแตกกัน
     """
-    from app.agent.pipeline import (ADMISSION_LINKS, DEFAULT_PROGRAM_RULE, SMALLTALK_FALLBACK,
-                                    SMALLTALK_SYSTEM, multi_context, program_facts, table_facts,
+    from app.agent.pipeline import (ADMISSION_LINKS, SMALLTALK_FALLBACK,
+                                    SMALLTALK_SYSTEM, NO_DOCS_CONTEXT, canned_no_data, multi_context,
+                                    program_facts, table_facts,
                                     smalltalk_plan, sql_context, vector_context)
     from app.agent.clarify import plan_route
 
@@ -206,10 +210,12 @@ def ask_stream(query: str, state=None, use_rerank: bool = True):
             ctx, sources = facts + "\n\n" + ctx, fsrc + sources
             notes.append("แนบข้อมูลทะเบียนเสริม")
 
-    if a.get("default_program"):
-        extra_rule += DEFAULT_PROGRAM_RULE
     t_retrieve = time.time() - t1
 
+    if not (ctx or "").strip() and not canned_no_data(q):
+        # คำถามเทียบสาขา/ความรู้ทั่วไป — ให้ LLM ตอบต่อ (ดู canned_no_data)
+        ctx = NO_DOCS_CONTEXT
+        notes.append("ไม่พบเอกสาร → ให้ LLM ตอบด้วยความรู้ทั่วไป")
     if not (ctx or "").strip():
         msg = "ไม่มีข้อมูลส่วนนี้ในระบบครับ ลองติดต่อภาควิชาที่ iote@kmitl.ac.th ดูนะครับ"
         yield {"type": "delta", "text": msg}

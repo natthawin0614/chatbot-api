@@ -24,7 +24,9 @@ ROOT = Path(__file__).resolve().parents[2]
 DB_PATH = ROOT / "store" / "iote.db"
 
 COURSE_CODE_RE = re.compile(r"(?<!\d)(\d{8})(?!\d)")
-SEMESTER_RE = re.compile(r"(?:ปี\s*)?(\d)\s*[/]\s*(\d)|เทอม\s*(\d)\s*ปี\s*(\d)")
+# "1/2" · "เทอม 2 ปี 1" · "ปี 1 เทอม 2" / "ปี 1 ภาคเรียนที่ 2" (แบบหลังเดิมจับไม่ได้ → ไปรอ LLM แล้วหาเทอมไม่เจอ)
+SEMESTER_RE = re.compile(r"(?:ปี\s*)?(\d)\s*[/]\s*(\d)|เทอม\s*(\d)\s*ปี\s*(\d)"
+                         r"|ปี(?:ที่)?\s*(\d)\s*(?:เทอม|ภาค(?:เรียน|การศึกษา)?)\s*(?:ที่)?\s*(\d)")
 
 # ภาษาไทยไม่มีเว้นวรรค ใช้ \b ไม่ได้ — "ขอบคุณครับ" ไม่มีขอบคำระหว่าง ณ กับ ค
 # จึงใช้ \b เฉพาะคำภาษาอังกฤษ (ไม่งั้น "hi" จะไปจับ "history")
@@ -73,7 +75,7 @@ FACT_TOPIC_RES = {
                       re.IGNORECASE),
     "admission": re.compile(r"(รับกี่คน|จำนวนรับ|รับทั้งหมด|รับสมัครกี่|เกณฑ์คะแนน|สัดส่วนคะแนน|ใช้คะแนน"
                             r"|ค่าน้ำหนัก|ใช้คะแนนอะไร|สมัครที่ไหน|สมัครยังไง|สมัครได้ที่)", re.IGNORECASE),
-    "contact": re.compile(r"(อยู่ที่ไหน|อยู่ตรงไหน|อยู่ตึก|ตึกไหน|อาคารไหน|ชั้นไหน|ที่ตั้ง|ติดต่อ(?!สื่อสาร)|เบอร์|โทรศัพท์|โทรหา|โทรไป|โทรถาม"
+    "contact": re.compile(r"(อยู่ที่ไหน|อยู่ตรงไหน|อยู่ตึก|ตึกไหน|อาคารไหน|ชั้นไหน|ที่ตั้ง|ติดต่อ(?!สื่อสาร)|(?<!ไซ)เบอร์|โทรศัพท์|โทรหา|โทรไป|โทรถาม"
                           r"|อีเมลภาค|อีเมลของภาค|ไลน์|\bline\b|เฟซ|facebook|เพจ)", re.IGNORECASE),
 }
 
@@ -82,7 +84,10 @@ def fact_topics(q: str) -> list[str]:
     return [t for t, rx in FACT_TOPIC_RES.items() if rx.search(q)]
 
 
-CAREER_RE = re.compile(r"(จบไป|จบแล้ว|อาชีพ|ทำงานอะไร|ทำงานที่ไหน|สายงาน|งานอะไร)")
+# "งานอะไร" เฉย ๆ กว้างเกิน จับ "ฝึกงานอะไรบ้าง" "ปี 3 ต้องทำงานอะไร" "โปรเจกต์ทำงานอะไรได้" ไปเส้นอาชีพ (R6)
+CAREER_RE = re.compile(r"(จบไป|จบแล้ว|อาชีพ|(?<!ฝึก)ทำงานอะไร|ทำงานที่ไหน|สายงาน|ตำแหน่งงาน|หางาน)")
+# คำที่บอกว่าเป็นเรื่องระหว่างเรียน ไม่ใช่อาชีพหลังจบ
+NOT_CAREER_RE = re.compile(r"(ฝึกงาน|สหกิจ|ปี\s*\d|เทอม|ภาคเรียน|โปรเจกต์|โครงงาน|ระหว่างเรียน)")
 
 # แผนการเรียนเป็นทางเลือกที่แยกกันชัดเจน ถ้าไม่จับจะรวมหน่วยกิตของทั้งสองแผนเข้าด้วยกัน
 PLAN_HINTS = {
@@ -170,11 +175,14 @@ def detect_semester(text: str) -> str | None:
         return None
     if m.group(1):
         return f"{m.group(1)}/{m.group(2)}"
+    if m.group(5):
+        return f"{m.group(5)}/{m.group(6)}"
     return f"{m.group(4)}/{m.group(3)}"
 
 
 _POLITE_RE = re.compile(
-    r"(ครับผม|ครับ|คับ|ค่ะ|คะ|ค่า|จ้า|จ้ะ|นะ|น้า|เลย|ด้วย|หน่อย|พี่|น้อง|บอท|บอต|ทุกคน|"
+    r"(ครับผม|ครับ|คับ|ค่ะ|คะ|ค่า|จ้า|จ้ะ|นะ|น้า|เลย|ด้วย|หน่อย|พี่|น้อง|บอท|บอต|ทุกคน|มาก|"
+    r"ไว้คุยกันใหม่|ไว้คุยใหม่|แล้วเจอกัน|"
     r"there|everyone|bot|[\s!?.,~😊🙏👋]+)", re.IGNORECASE)
 
 
@@ -291,7 +299,9 @@ def route(query: str) -> dict | None:
                 "program_filter": progs, "needs_image": False,
                 "confidence": 0.9, "decided_by": "fastpath:ถามหน่วยกิตรวม"}
 
-    if CAREER_RE.search(q):
+    # มีคำว่าจบ (จบไป/จบแล้ว) = ถามอาชีพแน่ ยกเว้น "โปรเจกต์จบ/โครงงานจบ" ซึ่งเป็นเรื่องระหว่างเรียน
+    after_grad = re.search(r"(?<!โปรเจกต์)(?<!โปรเจค)(?<!โครงงาน)จบ", q)
+    if CAREER_RE.search(q) and not (NOT_CAREER_RE.search(q) and not after_grad):
         return {"route": "VECTOR", "intent": "career", "standalone_query": q,
                 "entities": {}, "program_filter": progs, "needs_image": False,
                 "confidence": 0.85, "decided_by": "fastpath:ถามเรื่องอาชีพ"}
