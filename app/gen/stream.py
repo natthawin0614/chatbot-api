@@ -112,7 +112,7 @@ def ask_stream(query: str, state=None, use_rerank: bool = True):
     ใช้ตรรกะการเลือกเส้นทางและสร้างบริบทชุดเดียวกับ ask() เพื่อไม่ให้สองทางแตกกัน
     """
     from app.agent.pipeline import (ADMISSION_LINKS, SMALLTALK_FALLBACK,
-                                    SMALLTALK_SYSTEM, NO_DOCS_CONTEXT, canned_no_data, multi_context, multi_programs,
+                                    SMALLTALK_SYSTEM, NO_DOCS_CONTEXT, LIVE_MARK, canned_no_data, facts_context, live_rule_for, multi_context, multi_programs,
                                     program_facts, table_facts,
                                     smalltalk_plan, sql_context, vector_context)
     from app.agent.clarify import plan_route
@@ -196,6 +196,11 @@ def ask_stream(query: str, state=None, use_rerank: bool = True):
         ctx = "\n\n".join(blocks)
         notes.append(f"แตกเป็น {len(subs)} คำถามย่อย")
         extra_rule = "8. เป็นการเทียบหลายหลักสูตร ให้สรุปเป็นตารางเทียบกัน\n"
+    elif route == "LIVE_WEB" and LIVE_MARK in (live := facts_context(a.get("program_filter") or [],
+                                                                    ["fee", "admission"]))[0]:
+        # ข้อมูลสดจาก mytcas (จำนวนรับ/โครงการ/เกณฑ์คะแนน ปีล่าสุด) — ดู app/retrieve/mytcas.py
+        ctx, sources = live
+        notes.append("ใช้ข้อมูลสดจาก mytcas")
     elif route == "LIVE_WEB":
         ctx, sources, _ = vector_context(q, prog, top_k=3, use_rerank=False)
         notes.append("ข้อมูลรับสมัครเปลี่ยนทุกปี ระบบยังไม่ได้ต่อข้อมูลสด")
@@ -228,6 +233,7 @@ def ask_stream(query: str, state=None, use_rerank: bool = True):
 
     yield {"type": "status", "text": "กำลังเรียบเรียงคำตอบ..."}
     t2 = time.time()
+    extra_rule += live_rule_for(ctx)
     for ev in stream_answer(q, ctx, extra_rule):
         if ev["type"] == "model_note":
             notes.append(ev["text"])

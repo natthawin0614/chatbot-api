@@ -88,11 +88,26 @@ def facts_context(progs: list[str], topics: list[str]) -> tuple[str, list[dict]]
     ข้อเท็จจริงจากตาราง program_facts จัดกลุ่มตามหลักสูตร
     ไม่ระบุหลักสูตร = แสดงทุกหลักสูตร (ตารางเล็ก ตอบครบดีกว่าถามกลับ เช่น ค่าเทอมมีแค่ 2 ตัวเลข)
     """
+    from app.retrieve.mytcas import PROGRAMS as LIVE_PROGRAMS
+    from app.retrieve.mytcas import live_context
+    from app.retrieve.sql_lookup import FACTS_AS_OF, _fact_family
     from app.retrieve.sql_lookup import program_facts as lookup_facts
 
+    # ค่าเทอม/จำนวนรับ/เกณฑ์คะแนน ของหลักสูตรที่รับผ่าน TCAS → ใช้ข้อมูลสดจาก mytcas
+    live, lsrc, covered = "", [], set()
+    if not topics or LIVE_TOPICS & set(topics):
+        fams = [_fact_family(p) for p in progs]
+        want = [f for f in fams if f in LIVE_PROGRAMS] if fams else None
+        if want is None or want:            # ถามแต่ต่อเนื่อง/ป.เอก (ไม่ได้รับผ่าน TCAS) ไม่ต้องดึง
+            live, lsrc = live_context(want)
+            covered = set(want or LIVE_PROGRAMS) if live else set()
+
     rows = lookup_facts(progs, topics) or lookup_facts(None, topics)   # หลักสูตรที่ถามไม่มีข้อมูล → แสดงทั้งหมด
+    # ตัวเลขเดียวกันจากเว็บภาค (เก่ากว่า เช่น Portfolio 35/75) ตัดทิ้ง กัน LLM สับสน
+    rows = [r for r in rows if not (_fact_family(r["program_id"]) in covered
+                                    and r["key"].startswith(LIVE_FACT_KEYS))]
     if not rows:
-        return "", []
+        return live, lsrc
     groups: dict[str, list[str]] = {}
     for r in rows:
         name = "ภาควิชาวิศวกรรมไอโอทีและสารสนเทศ (ข้อมูลรวมของภาควิชา)" if r["program_id"] == "dept" \
@@ -101,12 +116,28 @@ def facts_context(progs: list[str], topics: list[str]) -> tuple[str, list[dict]]
         groups.setdefault(name, []).append(
             f"  - {r['key']}: {val}" + (f"\n    หมายเหตุ (ต้องบอกผู้ถาม): {r['note']}" if r["note"] else "")
             + f"\n    ที่มา: {r['source']}")
-    text = "### ข้อเท็จจริงที่ตรวจแล้ว (ตาราง program_facts)\n" + "\n\n".join(
-        f"{k}\n" + "\n".join(v) for k, v in groups.items())
-    srcs = [{"where": "ตารางข้อเท็จจริงหลักสูตร (ตรวจกับเว็บ/เอกสารแล้ว)",
+    text = (f"### ข้อเท็จจริงจากเว็บ/เอกสารภาควิชา (ไม่ใช่ข้อมูลสด · {FACTS_AS_OF})\n"
+            "ถ้าตอบตัวเลขจากส่วนนี้ ให้บอกด้วยว่าเป็นข้อมูลจากเว็บ/เอกสารภาควิชา ณ วันที่ข้างบน\n"
+            + "\n\n".join(f"{k}\n" + "\n".join(v) for k, v in groups.items()))
+    srcs = [{"where": f"ตารางข้อเท็จจริงหลักสูตร ({FACTS_AS_OF})",
              "detail": ", ".join(sorted({r["source"] for r in rows if r["source"] != "-"}))[:200],
              "verified": True}]
+    if live:
+        return live + "\n\n" + text, lsrc + srcs
     return text, srcs
+
+
+LIVE_TOPICS = {"fee", "admission"}
+LIVE_FACT_KEYS = ("ค่าธรรมเนียม", "จำนวนรับ", "เกณฑ์คะแนน", "เปิดรับ")
+LIVE_MARK = "ข้อมูลรับสมัครสดจาก mytcas"
+LIVE_RULE = ("9. บริบทมีข้อมูลรับสมัครสดจาก mytcas — ประโยคแรกต้องบอกว่าเป็นข้อมูล TCAS ปีไหน "
+             "(ปีการศึกษาอะไร) ดึงเมื่อวันที่เท่าไร และปิดท้ายด้วยลิงก์หลักสูตรใน mytcas "
+             "ตัวเลขจากเอกสาร/เว็บภาควิชาที่ขัดกับข้อมูลสด ห้ามนำมาตอบ\n")
+
+
+def live_rule_for(ctx: str) -> str:
+    """กฎเรื่องวันที่ — ใส่ทุกครั้งที่บริบทมีข้อมูลสด ไม่ว่ามาจากเส้นไหน"""
+    return LIVE_RULE if LIVE_MARK in (ctx or "") else ""
 
 
 def sql_context(analysis: dict) -> tuple[str, list[dict], list[dict]]:
@@ -492,6 +523,13 @@ def ask(query: str, history: list[dict] | None = None, use_rerank: bool = True,
         return result
 
     if route == "LIVE_WEB":
+        # มีข้อมูลสดจาก mytcas → ตอบตามปกติด้วยข้อมูลสด + ตารางข้อเท็จจริง (ไปต่อที่ generate ข้างล่าง)
+        live_ctx, live_src = facts_context(a.get("program_filter") or [], ["fee", "admission"])
+        if LIVE_MARK in live_ctx:
+            route = "SQL_LIVE"
+            result["notes"].append("ใช้ข้อมูลสดจาก mytcas")
+    if route == "LIVE_WEB":
+        # ดึง mytcas ไม่ได้และไม่มีแคช — ทำแบบเดิม: บอกช่องทางเช็กเอง
         ctx, srcs, _ = vector_context(q, prog, top_k=3, use_rerank=False)
         result["timing"]["retrieve"] = time.time() - t1
         result["sources"] = srcs
@@ -508,7 +546,12 @@ def ask(query: str, history: list[dict] | None = None, use_rerank: bool = True,
         result["notes"].append("เส้น LIVE_WEB ยังไม่ได้ต่อข้อมูลสด (แผนเฟส 4)")
         return result
 
-    if route == "SQL":
+    if route == "SQL_LIVE":
+        ctx, srcs = live_ctx, live_src
+        result["timing"]["retrieve"] = time.time() - t1
+        result["sources"] = srcs
+
+    elif route == "SQL":
         ctx, srcs, imgs = sql_context(a)
         result["timing"]["retrieve"] = time.time() - t1
         if not ctx:
@@ -549,7 +592,7 @@ def ask(query: str, history: list[dict] | None = None, use_rerank: bool = True,
 
     t2 = time.time()
     extra = ("8. ถ้าเป็นการเทียบหลายหลักสูตร ให้สรุปเป็นตารางเทียบกัน\n"
-             if route == "MULTI" else "")
+             if route == "MULTI" else "") + live_rule_for(ctx)
     text, note = generate(q, ctx, extra)
     result["timing"]["generate"] = time.time() - t2
     result["text"] = text or "(โมเดลไม่ได้ตอบกลับ)"

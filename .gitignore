@@ -20,6 +20,7 @@ jod_chatbot_old/
 # chunks.json  สร้างใหม่ด้วย  python -m pipeline.index.chunker    (~5 วินาที)
 # embeddings   สร้างใหม่ด้วย  python -m pipeline.index.embed      (~6 นาที)
 store/iote.db
+store/mytcas_cache.json
 store/iote.db-*
 store/chunks.json
 store/embeddings.npz

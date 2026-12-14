@@ -46,6 +46,10 @@ async def lifespan(_app: FastAPI):
     from app.llm import answer_client, fast_client
     fast_client()
     answer_client()
+    # ข้อมูลรับสมัครสดจาก mytcas — ดึงเบื้องหลัง ไม่ให้เซิร์ฟเวอร์รอ (mytcas ล่มก็ยังสตาร์ทได้)
+    import threading
+    from app.retrieve.mytcas import start_background_refresh
+    threading.Thread(target=start_background_refresh, daemon=True).start()
     print("พร้อมใช้งานที่ http://localhost:%s" % os.getenv("PORT", "8000"))
     yield
 

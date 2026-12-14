@@ -6,6 +6,7 @@
 
 # ของที่ image สร้างเองตอน build
 store/iote.db
+store/mytcas_cache.json
 store/iote.db-*
 store/chunks.json
 store/embeddings.npz
