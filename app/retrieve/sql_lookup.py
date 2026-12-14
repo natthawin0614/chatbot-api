@@ -66,7 +66,7 @@ _NAME_ALIASES = {"INTERNET OF THINGS": "IOT", "INTRODUCTION": "INTRO",
 
 # ชื่อวิชาหลักสูตร 2569 เป็นตัวย่อจากผังหลักสูตร ("CYB SECU", "AIOT") ไม่มีชื่อไทยหรือชื่อเต็ม
 # ขยายตัวย่อในชื่อวิชาให้เป็นคำเต็มก่อนเทียบ คำค้นแบบเต็ม/แปลจากไทยจึงตรงได้
-_ABBR_EXPAND = {"CYB": "CYBER", "SECU": "SECURITY", "AIOT": "AI IOT", "IIOT": "INDUSTRIAL IOT",
+_ABBR_EXPAND = {"CYB": "CYBER", "SECU": "SECURITY", "AIOT": "AI IOT ARTIFICIAL INTELLIGENCE OF THINGS", "IIOT": "INDUSTRIAL IOT",
                 "DATACOM": "DATA COMMUNICATION", "PROG": "PROGRAMMING", "STRUCT": "STRUCTURE",
                 "ST": "STRUCTURE", "ALGO": "ALGORITHM", "MICRO": "MICROCONTROLLER",
                 "EMBED": "EMBEDDED", "MOB": "MOBILE", "APP": "APPLICATION", "DEV": "DEVELOPMENT",
@@ -79,6 +79,25 @@ _ABBR_EXPAND = {"CYB": "CYBER", "SECU": "SECURITY", "AIOT": "AI IOT", "IIOT": "I
                 "OOP": "OBJECT ORIENTED PROGRAMMING", "SYS": "SYSTEM", "DIGI": "DIGITAL",
                 "SEMICON": "SEMICONDUCTOR", "EMAG": "ELECTROMAGNETIC", "MODER": "MODERN",
                 "OPT": "OPTICS", "TR": "TRANSDUCER", "DE": "DESIGN"}
+
+
+def expand_abbr(name_en: str | None) -> str:
+    """
+    ชื่อวิชาแบบขยายตัวย่อ ใช้แสดงให้ LLM อ่าน — คืน "" ถ้าไม่มีอะไรให้ขยาย
+    เช่น "CYB SECU" → "CYBER SECURITY" · "AIOT" → "ARTIFICIAL INTELLIGENCE OF THINGS"
+    (เคยเจอ: ส่ง "AIOT" ไปให้ LLM แล้วมันตอบว่าหลักสูตรไม่มีวิชา AI)
+    """
+    words = re.split(r"[\s,()/&-]+", (name_en or "").upper())
+    out, changed = [], False
+    for w in words:
+        full = _ABBR_EXPAND.get(w)
+        if full:
+            changed = True
+            # AIOT ขยายไว้หลายแบบเพื่อการค้น — แสดงแค่ชื่อเต็มอันเดียวพอ
+            out.append("ARTIFICIAL INTELLIGENCE OF THINGS (AI + IoT)" if w == "AIOT" else full)
+        elif w:
+            out.append(w)
+    return " ".join(out) if changed else ""
 
 
 def find_course_by_name(name: str, limit: int = 8) -> list[dict]:

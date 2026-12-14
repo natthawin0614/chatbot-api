@@ -92,9 +92,9 @@ def smalltalk_plan(analysis: dict, state=None) -> tuple[str | None, str]:
 # ── แปลงผล SQL เป็นข้อความให้ LLM อ่าน ──────────────────────────────
 def sql_context(analysis: dict) -> tuple[str, list[dict], list[dict]]:
     """คืน (ข้อความบริบท, แหล่งอ้างอิง, รูปที่จะแนบ)"""
-    from app.retrieve.sql_lookup import (all_people, find_course, find_course_by_name,
-                                         find_person, plan_courses, program_info,
-                                         semester_plan)
+    from app.retrieve.sql_lookup import (all_people, expand_abbr, find_course,
+                                         find_course_by_name, find_person, plan_courses,
+                                         program_info, semester_plan)
 
     ent = analysis.get("entities") or {}
     progs = analysis.get("program_filter") or []
@@ -106,6 +106,9 @@ def sql_context(analysis: dict) -> tuple[str, list[dict], list[dict]]:
         parts.append(
             f"วิชา {r['code']} · {r['name_en'] or r['name_th']}"
             + (f" ({r['name_th']})" if r['name_th'] and r['name_en'] else "")
+            # ชื่อ 2569 เป็นตัวย่อ ขยายให้ LLM รู้ว่าวิชาเกี่ยวกับอะไร
+            + (f" [ชื่อเต็ม: {expand_abbr(r['name_en'])}]"
+               if not r['name_th'] and expand_abbr(r['name_en']) else "")
             + f" · {r['credits']} หน่วยกิต"
             + (f" · หน่วยกิต(บรรยาย-ปฏิบัติ-ศึกษาเอง) {r['lec_lab_self']}" if r['lec_lab_self'] else "")
             + f" · ภาคเรียน {r['semester'] or 'ไม่ระบุ'}"
@@ -291,6 +294,28 @@ def credit_docs(name: str, pid: str) -> tuple[str, list[dict]]:
     return "\n".join(snippets), sources
 
 
+def table_facts(a: dict, query: str) -> tuple[str, list[dict]]:
+    """
+    ข้อมูลจากทะเบียนที่ควรแนบไปกับเส้น VECTOR
+
+    router (LLM) เลือกเส้นทางไม่คงที่ — คำถามเดิมถามซ้ำ 3 ครั้ง บางครั้งได้ SQL บางครั้งได้ VECTOR
+    เมื่อหลุดไป VECTOR จะได้แต่ข้อความบรรยาย ไม่มีตัวเลขจากตาราง ("แล้วสองปริญญาล่ะ" ไม่ได้ 165 หน่วยกิต,
+    "วิชา AI ปีไหน" ไม่เจอ AIOT 3/1) ทั้งที่ router รู้ชื่อวิชา/หลักสูตรแล้ว
+    จึงดึงข้อมูลตารางมาแนบด้วยเสมอเมื่อคำถามเจาะจงวิชาหรือหลักสูตร หรือถามเรื่องหน่วยกิต
+    """
+    from app.router.fastpath import TOTAL_CREDITS_RE, detect_program
+
+    ent = a.get("entities") or {}
+    progs = a.get("program_filter") or detect_program(query)
+    has_course = bool(ent.get("course_codes") or ent.get("course_names"))
+    asks_credits = bool(TOTAL_CREDITS_RE.search(query) or re.search(r"หน่วยกิต|เทอม|ภาคเรียน|ปีไหน", query))
+    if not (has_course or (progs and asks_credits)):
+        return "", []
+    text, sources, _ = sql_context({**a, "program_filter": progs[:2], "needs_image": False,
+                                    "intent": a.get("intent") if a.get("intent") != "people" else "course"})
+    return (f"### ข้อมูลทางการจากทะเบียนหลักสูตร/รายวิชา\n{text}" if text else ""), sources
+
+
 def multi_context(subs: list[str], use_rerank: bool = True) -> tuple[list[str], list[dict]]:
     """
     ค้นคำถามย่อยของเส้น MULTI พร้อมกัน — เดิมทำทีละข้อ แต่ละข้อมี rerank ที่รอ API 1-3 วิ
@@ -441,6 +466,10 @@ def ask(query: str, history: list[dict] | None = None, use_rerank: bool = True,
 
     else:   # VECTOR
         ctx, srcs, note = vector_context(q, prog, use_rerank=use_rerank)
+        facts, fsrc = table_facts(a, q)
+        if facts:
+            ctx, srcs = facts + "\n\n" + ctx, fsrc + srcs
+            result["notes"].append("แนบข้อมูลทะเบียนเสริม")
         result["timing"]["retrieve"] = time.time() - t1
         result["sources"], _ = srcs, None
         result["notes"].append(note)

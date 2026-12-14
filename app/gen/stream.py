@@ -107,7 +107,7 @@ def ask_stream(query: str, state=None, use_rerank: bool = True):
     ใช้ตรรกะการเลือกเส้นทางและสร้างบริบทชุดเดียวกับ ask() เพื่อไม่ให้สองทางแตกกัน
     """
     from app.agent.pipeline import (ADMISSION_LINKS, DEFAULT_PROGRAM_RULE, SMALLTALK_FALLBACK,
-                                    SMALLTALK_SYSTEM, multi_context, program_facts,
+                                    SMALLTALK_SYSTEM, multi_context, program_facts, table_facts,
                                     smalltalk_plan, sql_context, vector_context)
     from app.agent.clarify import plan_route
 
@@ -200,6 +200,11 @@ def ask_stream(query: str, state=None, use_rerank: bool = True):
             yield {"type": "status", "text": "กำลังคัดเอกสารที่ตรงที่สุด..."}
         ctx, sources, note = vector_context(q, prog, use_rerank=use_rerank)
         notes.append(note)
+        # router เลือกเส้นไม่คงที่ — แนบตัวเลขจากทะเบียนด้วยเมื่อถามเจาะจงวิชา/หลักสูตร (ดู table_facts)
+        facts, fsrc = table_facts(a, q)
+        if facts:
+            ctx, sources = facts + "\n\n" + ctx, fsrc + sources
+            notes.append("แนบข้อมูลทะเบียนเสริม")
 
     if a.get("default_program"):
         extra_rule += DEFAULT_PROGRAM_RULE
