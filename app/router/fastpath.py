@@ -157,6 +157,18 @@ def detect_semester(text: str) -> str | None:
     return f"{m.group(4)}/{m.group(3)}"
 
 
+_POLITE_RE = re.compile(
+    r"(ครับผม|ครับ|คับ|ค่ะ|คะ|ค่า|จ้า|จ้ะ|นะ|น้า|เลย|ด้วย|หน่อย|พี่|น้อง|บอท|บอต|ทุกคน|"
+    r"there|everyone|bot|[\s!?.,~😊🙏👋]+)", re.IGNORECASE)
+
+
+def _after_greeting(q: str) -> str:
+    """ข้อความที่เหลือหลังตัดคำทักทายและคำลงท้ายออก — ว่างแปลว่าทักทายอย่างเดียว"""
+    m = GREETING_RE.match(q)
+    rest = q[m.end():] if m else q
+    return _POLITE_RE.sub("", rest).strip()
+
+
 def route(query: str) -> dict | None:
     """คืน dict เส้นทางถ้าตัดสินได้ทันที ไม่งั้นคืน None ให้ไปต่อที่ LLM"""
     q = query.strip()
@@ -164,7 +176,10 @@ def route(query: str) -> dict | None:
         return None
 
     # ทักทายสั้น ๆ เท่านั้น — "สวัสดีครับ วิชา 01236611 กี่หน่วยกิต" ต้องไปตอบคำถาม ไม่ใช่ทักกลับ
-    if GREETING_RE.match(q) and len(q) < 30 and not COURSE_CODE_RE.search(q):
+    # ต้องไม่มีอะไรเหลือหลังตัดคำทักทาย — "สวัสดี แนะนำสาขานี้หน่อย" สั้นไม่ถึง 30 ตัวอักษร
+    # แต่มีคำขอจริงต่อท้าย เดิมได้ข้อความแนะนำตัวสำเร็จรูปกลับไปโดยไม่ตอบเรื่องที่ขอ
+    if GREETING_RE.match(q) and len(q) < 30 and not COURSE_CODE_RE.search(q) \
+            and not _after_greeting(q):
         return {"route": "NO_RETRIEVAL", "intent": "smalltalk", "standalone_query": q,
                 "entities": {}, "program_filter": [], "needs_image": False,
                 "confidence": 0.95, "decided_by": "fastpath:ทักทาย"}

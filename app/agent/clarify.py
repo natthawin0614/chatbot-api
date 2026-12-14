@@ -25,7 +25,7 @@ NEEDS_PROGRAM_INTENTS = {"course", "program"}
 FACT_RE = re.compile(
     r"(ค่าเทอม|ค่าธรรมเนียม|ค่าใช้จ่าย|ค่าเรียน|บาท|ทุน|หน่วยกิต|หลักสูตร|วิชา|รับสมัคร|รับกี่คน|"
     r"จำนวนรับ|คะแนน|GPAX|เกรด|TCAS|portfolio|โควตา|สอบ|เงินเดือน|ฝึกงาน|สหกิจ|ภาคอินเตอร์|"
-    r"นานาชาติ|international|tuition|fee)", re.IGNORECASE)
+    r"นานาชาติ|สาขา|ภาควิชา|แนะนำ|international|tuition|fee)", re.IGNORECASE)
 
 QUESTIONS = {
     "career": "อยากทราบเรื่องอาชีพของหลักสูตรไหนครับ แต่ละหลักสูตรจบไปทำงานต่างกันพอสมควร",
