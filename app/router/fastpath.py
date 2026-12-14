@@ -66,6 +66,22 @@ PLAN_RE = re.compile(r"(แผน\s*(สหกิจ|co-?op|โครงงา�
 COURSE_NAME_RE = re.compile(
     r"วิชา\s*([A-Za-z][A-Za-z0-9&\- ]{1,50}?|[ก-๙]+(?:\s*\d)?)\s*(?=$|[ก-๙?]|กี่|เรียน|คือ|มี)")
 
+# ข้อเท็จจริงสั้น ๆ ที่มีตาราง program_facts ตอบได้ตรง ๆ — เดิมไปค้นเอกสารแล้วตัวเลขปนกัน
+# (ค่าเทอม 25,000 ของ ป.ตรีปกติ ปนกับ 40,000 ของสองปริญญา และ 72,500 ค่าใช้จ่ายต่อหัวของ ป.เอก)
+FACT_TOPIC_RES = {
+    "fee": re.compile(r"(ค่าเทอม|ค่าธรรมเนียม|ค่าเรียน|ค่าใช้จ่าย|เสียเงิน|กี่บาท|แพงไหม|แพงมั้ย|tuition|\bfee)",
+                      re.IGNORECASE),
+    "admission": re.compile(r"(รับกี่คน|จำนวนรับ|รับทั้งหมด|รับสมัครกี่|เกณฑ์คะแนน|สัดส่วนคะแนน|ใช้คะแนน"
+                            r"|ค่าน้ำหนัก|ใช้คะแนนอะไร|สมัครที่ไหน|สมัครยังไง|สมัครได้ที่)", re.IGNORECASE),
+    "contact": re.compile(r"(อยู่ที่ไหน|อยู่ตรงไหน|อยู่ตึก|ตึกไหน|อาคารไหน|ชั้นไหน|ที่ตั้ง|ติดต่อ(?!สื่อสาร)|เบอร์|โทรศัพท์|โทรหา|โทรไป|โทรถาม"
+                          r"|อีเมลภาค|อีเมลของภาค|ไลน์|\bline\b|เฟซ|facebook|เพจ)", re.IGNORECASE),
+}
+
+
+def fact_topics(q: str) -> list[str]:
+    return [t for t, rx in FACT_TOPIC_RES.items() if rx.search(q)]
+
+
 CAREER_RE = re.compile(r"(จบไป|จบแล้ว|อาชีพ|ทำงานอะไร|ทำงานที่ไหน|สายงาน|งานอะไร)")
 
 # แผนการเรียนเป็นทางเลือกที่แยกกันชัดเจน ถ้าไม่จับจะรวมหน่วยกิตของทั้งสองแผนเข้าด้วยกัน
@@ -191,6 +207,18 @@ def route(query: str) -> dict | None:
                              "semester": detect_semester(q), "plan": detect_plan(q)},
                 "program_filter": detect_program(q), "needs_image": False,
                 "confidence": 0.99, "decided_by": "fastpath:พบรหัสวิชา 8 หลัก"}
+
+    # ค่าเทอม / จำนวนรับ / เกณฑ์คะแนน / ที่ตั้ง-ติดต่อ → ตาราง program_facts (ต้องมาก่อน LIVE_RE
+    # ซึ่งจับ "รับกี่คน" แล้วส่งให้ LLM เดา) · ถามชื่ออาจารย์ เช่น "ติดต่ออาจารย์ปิติเขต" ไม่นับ
+    topics = fact_topics(q)
+    if topics and not any(n in q for n in known_person_names()) and not re.search(r"อาจารย์|อ\.", q):
+        return {"route": "SQL", "intent": "facts", "standalone_query": q,
+                "entities": {"course_codes": [], "person_names": [], "semester": None,
+                             "fact_topics": topics},
+                # ถามเทียบ ("ค่าเทอมไอโอทีกับสองปริญญาต่างกันเท่าไหร่") → แสดงทุกหลักสูตร
+                "program_filter": [] if COMPARE_RE.search(q) or re.search(r"กับ|และ", q) else detect_program(q),
+                "needs_image": False,
+                "confidence": 0.9, "decided_by": f"fastpath:ข้อเท็จจริง ({', '.join(topics)})"}
 
     if LIVE_RE.search(q):
         return None      # เรื่องรับสมัครเปลี่ยนทุกปี ให้ LLM ตัดสินว่าต้องดึงสดไหม

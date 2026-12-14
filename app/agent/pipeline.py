@@ -90,6 +90,32 @@ def smalltalk_plan(analysis: dict, state=None) -> tuple[str | None, str]:
 
 
 # ── แปลงผล SQL เป็นข้อความให้ LLM อ่าน ──────────────────────────────
+def facts_context(progs: list[str], topics: list[str]) -> tuple[str, list[dict]]:
+    """
+    ข้อเท็จจริงจากตาราง program_facts จัดกลุ่มตามหลักสูตร
+    ไม่ระบุหลักสูตร = แสดงทุกหลักสูตร (ตารางเล็ก ตอบครบดีกว่าถามกลับ เช่น ค่าเทอมมีแค่ 2 ตัวเลข)
+    """
+    from app.retrieve.sql_lookup import program_facts as lookup_facts
+
+    rows = lookup_facts(progs, topics) or lookup_facts(None, topics)   # หลักสูตรที่ถามไม่มีข้อมูล → แสดงทั้งหมด
+    if not rows:
+        return "", []
+    groups: dict[str, list[str]] = {}
+    for r in rows:
+        name = "ภาควิชาวิศวกรรมไอโอทีและสารสนเทศ (ข้อมูลรวมของภาควิชา)" if r["program_id"] == "dept" \
+            else (r["program_name"] or r["program_id"])
+        val = r["value"] if r["value"] is not None else "ไม่มีข้อมูลในระบบ"
+        groups.setdefault(name, []).append(
+            f"  - {r['key']}: {val}" + (f"\n    หมายเหตุ (ต้องบอกผู้ถาม): {r['note']}" if r["note"] else "")
+            + f"\n    ที่มา: {r['source']}")
+    text = "### ข้อเท็จจริงที่ตรวจแล้ว (ตาราง program_facts)\n" + "\n\n".join(
+        f"{k}\n" + "\n".join(v) for k, v in groups.items())
+    srcs = [{"where": "ตารางข้อเท็จจริงหลักสูตร (ตรวจกับเว็บ/เอกสารแล้ว)",
+             "detail": ", ".join(sorted({r["source"] for r in rows if r["source"] != "-"}))[:200],
+             "verified": True}]
+    return text, srcs
+
+
 def sql_context(analysis: dict) -> tuple[str, list[dict], list[dict]]:
     """คืน (ข้อความบริบท, แหล่งอ้างอิง, รูปที่จะแนบ)"""
     from app.retrieve.sql_lookup import (all_people, expand_abbr, find_course,
@@ -101,6 +127,9 @@ def sql_context(analysis: dict) -> tuple[str, list[dict], list[dict]]:
     parts: list[str] = []
     sources: list[dict] = []
     images: list[dict] = []
+
+    if analysis.get("intent") == "facts":
+        return facts_context(progs, ent.get("fact_topics") or []) + ([],)
 
     def add_course(r: dict) -> None:
         parts.append(

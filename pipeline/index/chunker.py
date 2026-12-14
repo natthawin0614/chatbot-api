@@ -157,9 +157,35 @@ def pack(blocks: list[str]) -> list[str]:
     return final
 
 
+_CONTEXT: dict | None = None
+
+
+def context_for(meta: dict) -> str | None:
+    """
+    บริบทของ chunk จาก store/chunk_context.json (Contextual Retrieval)
+    PDF: "<บริบทเอกสาร> — <บริบทช่วงหน้า>" · เว็บ: บริบทของหน้านั้น
+    """
+    global _CONTEXT
+    if _CONTEXT is None:
+        p = STORE / "chunk_context.json"
+        _CONTEXT = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+    if meta.get("doc_type") == "website":
+        from urllib.parse import unquote
+        return (_CONTEXT.get("web") or {}).get(unquote(meta.get("source_file") or ""))
+    doc = (_CONTEXT.get("pdf") or {}).get(meta.get("source_file") or "")
+    if not doc:
+        return None
+    pg = meta.get("page_number") or 0
+    part = next((r[2] for r in doc.get("ranges", []) if r[0] <= pg <= r[1]), None)
+    return f"{doc['doc']} — {part}" if part else doc["doc"]
+
+
 def make_chunks(text: str, meta: dict) -> list[dict]:
     header_bits = [b for b in (meta.get("program_label"), meta.get("source_label")) if b]
-    header = " · ".join(header_bits)
+    context = context_for(meta)
+    if context:
+        header_bits.append(f"บริบท: {context}")
+    header = "\n".join(header_bits)
     out = []
     for body in pack(split_blocks(text)):
         if len(body) < MIN_CHARS:
@@ -170,6 +196,7 @@ def make_chunks(text: str, meta: dict) -> list[dict]:
             # ข้อความที่จะเอาไป embed มีบริบทนำหน้า ส่วน body คือของจริงที่เอาไปให้ LLM อ่าน
             "embed_text": f"{header}\n{body}" if header else body,
             "content": body,
+            "context": context,
             "n_chars": len(body),
             "has_table": has_table,
         })

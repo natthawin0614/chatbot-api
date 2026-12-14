@@ -265,6 +265,51 @@ def all_people() -> list[dict]:
     return out
 
 
+FACT_TOPICS = {
+    # หัวข้อที่ผู้ใช้ถาม → คำในคอลัมน์ key ของ program_facts
+    "fee":       ("ค่าธรรมเนียม",),
+    "admission": ("จำนวนรับ", "เกณฑ์คะแนน", "เปิดรับ", "ช่องทางสมัคร", "ผู้มีสิทธิ์สมัคร"),
+    "contact":   ("ที่ตั้ง", "โทรศัพท์", "อีเมล", "LINE", "Facebook", "เว็บไซต์"),
+    "duration":  ("ระยะเวลา", "หน่วยกิตรวม"),
+}
+
+
+def _fact_family(pid: str) -> str:
+    """iot_bachelor_2565 → iot_bachelor (ข้อเท็จจริงเก็บไว้ที่ฉบับล่าสุดของแต่ละตระกูล)"""
+    return re.sub(r"_\d{4}$", "", pid or "")
+
+
+def program_facts(program_ids: list[str] | None = None, topics: list[str] | None = None) -> list[dict]:
+    """
+    ข้อเท็จจริงสั้น ๆ ที่ตรวจแล้ว (ค่าเทอม จำนวนรับ เกณฑ์คะแนน ที่ตั้ง ช่องทางติดต่อ ระยะเวลา)
+    program_ids ว่าง = ทุกหลักสูตร · topics ว่าง = ทุกหัวข้อ · ข้อมูลระดับภาควิชาใช้ program_id = 'dept'
+    """
+    con = _con()
+    try:
+        rows = [dict(r) for r in con.execute(
+            "SELECT f.program_id, f.key, f.value, f.note, f.source, p.name AS program_name "
+            "FROM program_facts f LEFT JOIN programs p ON p.program_id = f.program_id "
+            "ORDER BY f.rowid")]
+    except sqlite3.OperationalError as e:      # ฐานข้อมูลเก่าที่ยังไม่มีตาราง program_facts
+        if "no such table" not in str(e):
+            raise
+        return []
+    finally:
+        con.close()
+    fams = {_fact_family(p) for p in (program_ids or [])}
+    keys = [k for t in (topics or []) for k in FACT_TOPICS.get(t, ())]
+    out = []
+    for r in rows:
+        if r["program_id"] != "dept" and fams and _fact_family(r["program_id"]) not in fams:
+            continue
+        if r["program_id"] == "dept" and topics and not {"contact", "admission"} & set(topics):
+            continue
+        if keys and not any(k in r["key"] for k in keys):
+            continue
+        out.append(r)
+    return out
+
+
 def _print(obj) -> None:
     print(json.dumps(obj, ensure_ascii=False, indent=2, default=str))
 
