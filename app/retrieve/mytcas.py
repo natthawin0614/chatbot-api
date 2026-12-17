@@ -152,6 +152,10 @@ def refresh() -> dict | None:
             if _mem is not None:
                 _mem["last_error"] = {"at": datetime.now(TH).isoformat(timespec="seconds"), "error": str(e)[:200]}
         return None
+    summary = " · ".join(f"{f} TCAS{p['tcas']} ค่าเทอม {p['cost']} รอบ1-4 "
+                         + "/".join(str(r["total"]) if r["total"] is not None else "-" for r in p["rounds"])
+                         for f, p in data["programs"].items())
+    print(f"[mytcas] ดึงสำเร็จ {data['fetched_at']} · {summary}", file=sys.stderr, flush=True)
     with _lock:
         _mem = data
         try:
@@ -196,6 +200,20 @@ def get() -> dict | None:
     if _age(data) > TTL:
         _refresh_bg()
     return data
+
+
+def status() -> dict:
+    """สถานะสำหรับ /api/health — ใช้เฝ้าดูว่า mytcas ยังดึงได้ไหม (JSON ที่ใช้ไม่ใช่ API ทางการ)"""
+    with _lock:
+        data = _mem
+    if data is None:
+        return {"ok": False, "fetched_at": None, "note": "ยังไม่มีข้อมูล"}
+    out = {"ok": _age(data) <= TTL * 3, "fetched_at": data.get("fetched_at"),
+           "age_minutes": round(_age(data) / 60, 1),
+           "tcas": sorted({p.get("tcas") for p in data["programs"].values()})}
+    if data.get("last_error"):
+        out["last_error"] = data["last_error"]
+    return out
 
 
 # ── บล็อกบริบทให้ LLM ──────────────────────────────────────────────────

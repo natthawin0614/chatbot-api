@@ -155,7 +155,8 @@ def health() -> dict:
     import sqlite3
     from app.agent.state import STORE
     db = ROOT / "store" / "iote.db"
-    out = {"ok": db.exists(), "sessions": STORE.stats()}
+    from app.retrieve.mytcas import status as mytcas_status
+    out = {"ok": db.exists(), "sessions": STORE.stats(), "mytcas": mytcas_status()}
     if db.exists():
         con = sqlite3.connect(db)
         try:

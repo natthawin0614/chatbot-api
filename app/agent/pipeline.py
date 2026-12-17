@@ -101,6 +101,13 @@ def facts_context(progs: list[str], topics: list[str]) -> tuple[str, list[dict]]
         if want is None or want:            # ถามแต่ต่อเนื่อง/ป.เอก (ไม่ได้รับผ่าน TCAS) ไม่ต้องดึง
             live, lsrc = live_context(want)
             covered = set(want or LIVE_PROGRAMS) if live else set()
+            if not live:
+                # ยังไม่เคยดึงสำเร็จและเน็ตล่ม — ตอบจากเว็บภาคได้ แต่ต้องบอกผู้ถามและให้ลิงก์ไปเช็กเอง
+                # (เดิมตอบ Portfolio "35 คน" จากเว็บภาคเฉย ๆ เหมือนเป็นตัวเลขล่าสุด)
+                live = ("### ข้อมูลรับสมัครสดจาก mytcas: ดึงไม่สำเร็จในขณะนี้\n"
+                        "ต้องบอกผู้ถามในประโยคแรกว่าตอนนี้ดึงข้อมูลรับสมัครล่าสุดจาก mytcas ไม่ได้ "
+                        "ตัวเลขด้านล่างมาจากเว็บ/เอกสารภาควิชาซึ่งอาจเก่ากว่า "
+                        "และให้ลิงก์ https://course.mytcas.com ให้ผู้ถามเช็กข้อมูลล่าสุดเอง")
 
     rows = lookup_facts(progs, topics) or lookup_facts(None, topics)   # หลักสูตรที่ถามไม่มีข้อมูล → แสดงทั้งหมด
     # ตัวเลขเดียวกันจากเว็บภาค (เก่ากว่า เช่น Portfolio 35/75) ตัดทิ้ง กัน LLM สับสน
