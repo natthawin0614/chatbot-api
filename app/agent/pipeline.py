@@ -121,7 +121,7 @@ def facts_context(progs: list[str], topics: list[str]) -> tuple[str, list[dict]]
             else (r["program_name"] or r["program_id"])
         val = r["value"] if r["value"] is not None else "ไม่มีข้อมูลในระบบ"
         groups.setdefault(name, []).append(
-            f"  - {r['key']}: {val}" + (f"\n    หมายเหตุ (ต้องบอกผู้ถาม): {r['note']}" if r["note"] else "")
+            f"  - {r['key']}: {val}" + (f"\n    หมายเหตุที่ต้องบอกผู้ถาม (เรียบเรียงเป็นคำพูดเอง): {r['note']}" if r["note"] else "")
             + f"\n    ที่มา: {r['source']}")
     text = (f"### ข้อเท็จจริงจากเว็บ/เอกสารภาควิชา (ไม่ใช่ข้อมูลสด · {FACTS_AS_OF})\n"
             # LLM ชอบย่อเป็น "ข้อมูล ณ วันที่ 14 ธ.ค. 2569" ซึ่งผิด — 14 ธ.ค. คือวันตรวจทาน ไม่ใช่วันที่ข้อมูล
@@ -203,8 +203,9 @@ def sql_context(analysis: dict) -> tuple[str, list[dict], list[dict]]:
                 bits.append("ประวัติการศึกษา: " + " / ".join(p["education"][:3]))
             # บอก LLM ด้วยว่ามีรูปแนบไปไหม — ไม่งั้นถูกถามหน้าตาแล้วตอบไม่ถูก
             # (มีรูป: ควรบอกว่าดูรูปด้านล่าง / ไม่มีรูป: ควรบอกตรง ๆ ว่าระบบไม่มีรูป)
-            bits.append("รูปของท่านแสดงอยู่ใต้คำตอบนี้แล้ว (ระบบแนบให้อัตโนมัติ ให้บอกผู้ใช้ว่าดูรูปด้านล่างได้)"
-                        if p.get("photo") else "ในระบบไม่มีรูปของท่านนี้")
+            # พูดถึงรูปเฉพาะเมื่อถูกถามหน้าตา — judge ติว่าถามอีเมลแล้วบอตพูดถึงรูปด้านล่าง (นอกเรื่อง)
+            bits.append("มีรูปของท่านแนบใต้คำตอบอัตโนมัติ (บอกผู้ใช้ว่าดูรูปด้านล่างได้ เฉพาะเมื่อถูกถามหน้าตา/ขอดูรูป)"
+                        if p.get("photo") else "ในระบบไม่มีรูปของท่านนี้ (บอกเฉพาะเมื่อถูกขอดูรูป)")
             parts.append(" · ".join(bits))
             sources.append({"where": "ทะเบียนอาจารย์ (เว็บภาควิชา)", "detail": p["id"]})
             if p.get("photo"):
@@ -457,6 +458,19 @@ PROGRAM_LABELS = {
 }
 
 
+def live_with_docs(live_ctx: str, live_src: list[dict], q: str, prog: str | None) -> tuple[str, list[dict]]:
+    """
+    เส้นรับสมัคร: ข้อมูลสด mytcas + เอกสารภาควิชา
+    mytcas มีแค่ชื่อโครงการ/จำนวนรับ/สัดส่วนคะแนน ไม่มีคุณสมบัติละเอียดของบางโครงการ
+    (ถาม "Young Engineering Talent ต้องใช้เกรดเท่าไหร่" แล้วตอบว่าไม่มีข้อมูล ทั้งที่เว็บภาคเขียน GPAX 3.50 — M05)
+    """
+    docs, dsrc, _ = vector_context(q, prog, top_k=3, use_rerank=False)
+    if not docs:
+        return live_ctx, live_src
+    return (live_ctx + "\n\n### เอกสาร/เว็บภาควิชา (เก่ากว่าข้อมูลสด — ใช้เฉพาะเรื่องที่ข้อมูลสดไม่มี "
+            "เช่น คุณสมบัติผู้สมัครของโครงการ ถ้าตัวเลขขัดกันให้ใช้ข้อมูลสด)\n" + docs), live_src + dsrc
+
+
 def doc_label(program_id: str | None) -> str:
     """
     ป้ายบอก LLM ว่าเอกสารชิ้นนี้เป็นของหลักสูตรฉบับไหน
@@ -567,7 +581,7 @@ def ask(query: str, history: list[dict] | None = None, use_rerank: bool = True,
             f"เช็กข้อมูลล่าสุดได้ที่ {ADMISSION_LINKS}")
         if ctx:
             extra, note = generate(q, ctx,
-                                   "8. ข้อมูลนี้อาจไม่ใช่ปีล่าสุด ให้เตือนผู้ถามด้วยทุกครั้ง")
+                                   "10. ข้อมูลนี้อาจไม่ใช่ปีล่าสุด ให้เตือนผู้ถามด้วยทุกครั้ง")
             if extra:
                 result["text"] += "\n\n— ข้อมูลที่มีในระบบ (อาจไม่ใช่ปีล่าสุด) —\n" + extra
                 result["notes"].append(note)
@@ -575,7 +589,7 @@ def ask(query: str, history: list[dict] | None = None, use_rerank: bool = True,
         return result
 
     if route == "SQL_LIVE":
-        ctx, srcs = live_ctx, live_src
+        ctx, srcs = live_with_docs(live_ctx, live_src, q, prog)
         result["timing"]["retrieve"] = time.time() - t1
         result["sources"] = srcs
 
@@ -619,7 +633,7 @@ def ask(query: str, history: list[dict] | None = None, use_rerank: bool = True,
         result["notes"].append("ไม่พบเอกสาร → ให้ LLM ตอบด้วยความรู้ทั่วไป")
 
     t2 = time.time()
-    extra = ("8. ถ้าเป็นการเทียบหลายหลักสูตร ให้สรุปเป็นตารางเทียบกัน\n"
+    extra = ("10. ถ้าเป็นการเทียบหลายหลักสูตร ให้สรุปเป็นตารางเทียบกัน\n"
              if route == "MULTI" else "") + live_rule_for(ctx)
     text, note = generate(q, ctx, extra)
     result["timing"]["generate"] = time.time() - t2
