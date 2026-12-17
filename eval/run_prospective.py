@@ -261,6 +261,7 @@ def rescore(files: list[str]) -> None:
 
 
 def main() -> None:
+    global SET
     ap = argparse.ArgumentParser()
     ap.add_argument("--url", default="http://localhost:8000")
     ap.add_argument("--only", help="รหัสข้อคั่นด้วยจุลภาค เช่น H01,T05")
@@ -269,12 +270,14 @@ def main() -> None:
     ap.add_argument("--delay", type=float, default=12.0, help="วินาทีที่พักระหว่างข้อ")
     ap.add_argument("--rescore", nargs="+", metavar="FILE",
                     help="ให้คะแนนคำตอบที่บันทึกไว้ใหม่ด้วยเฉลย/กติกาปัจจุบัน ไม่ยิง API (บันทึกเป็น <ชื่อเดิม>_rescored.json)")
+    ap.add_argument("--set", default=str(SET), help="ไฟล์ชุดคำถาม (ค่าเริ่มต้น eval/prospective_set.json)")
     ap.add_argument("--judge", action="store_true",
                     help="ยิงคำถามแล้วให้ Claude Code (claude -p) ตรวจซ้ำเป็นด่านที่สอง")
     ap.add_argument("--judge-only", nargs="+", metavar="FILE",
                     help="ให้ Claude ตรวจผลที่บันทึกไว้ ไม่ยิง API (บันทึกเป็น <ชื่อเดิม>_judged.json)")
     ap.add_argument("--judge-model", default="sonnet", help="โมเดลของ claude -p ที่ใช้ตรวจ")
     args = ap.parse_args()
+    SET = Path(args.set)
 
     if args.rescore:
         rescore(args.rescore)
@@ -310,8 +313,9 @@ def main() -> None:
     print_summary(s)
 
     REPORTS.mkdir(exist_ok=True)
-    out = REPORTS / f"prospective_{datetime.now():%Y-%m-%d_%H%M}.json"
-    out.write_text(json.dumps({"url": args.url, "summary": s, "results": results},
+    prefix = "prospective" if SET.name == "prospective_set.json" else SET.stem
+    out = REPORTS / f"{prefix}_{datetime.now():%Y-%m-%d_%H%M}.json"
+    out.write_text(json.dumps({"url": args.url, "set": SET.name, "summary": s, "results": results},
                               ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"บันทึกที่ {out.relative_to(ROOT)}")
     if args.judge:
