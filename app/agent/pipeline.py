@@ -271,7 +271,11 @@ def sql_context(analysis: dict) -> tuple[str, list[dict], list[dict]]:
                                 "detail": info["source"], "verified": bool(info["verified"])})
         else:
             parts.append(
-                f"{info['name']} · หน่วยกิตรวมตลอดหลักสูตร {info['total_credits'] or 'ไม่ระบุ'}"
+                # ตารางไม่มีหน่วยกิตรวม ≠ หลักสูตรไม่มี — เขียนว่า "ไม่ระบุ" แล้ว LLM (ที่ถูกสั่งให้เชื่อทะเบียน)
+                # ตอบว่า 2565 ไม่มีข้อมูล ทั้งที่เอกสารข้างล่างเขียน 135 ชัด ๆ (H05)
+                f"{info['name']} · หน่วยกิตรวมตลอดหลักสูตร "
+                + (str(info['total_credits']) if info['total_credits']
+                   else "(ตารางนี้ไม่มี — ใช้ตัวเลขจากข้อความเอกสารของหลักสูตรนี้ด้านล่าง)")
                 + (f" · แผนการเรียน: {', '.join(info['plans'])}" if info["plans"] else "")
                 + f" · มีรายวิชาในระบบ {info['n_courses']} วิชา"
                 + f" · ภาคเรียน: {', '.join(info['semesters'])}")
@@ -440,20 +444,34 @@ def vector_context(query: str, program_id: str | None, top_k: int = 5,
     return text, sources, note
 
 
+# ชื่อไทยสำหรับป้ายเอกสาร (handoff P1 ข้อ 7 — เดิมโชว์รหัส เช่น iot_bachelor_2565)
+PROGRAM_LABELS = {
+    "iot_bachelor_2569": "หลักสูตร ป.ตรี ไอโอที ฉบับ 2569",
+    "iot_bachelor_2565": "หลักสูตร ป.ตรี ไอโอที ฉบับ 2565",
+    "dual_degree_2569": "หลักสูตรสองปริญญา ไอโอที+ฟิสิกส์ ฉบับ 2569",
+    "dual_degree_2566": "หลักสูตรสองปริญญา ไอโอที+ฟิสิกส์ ฉบับ 2566",
+    "cs_iot_cont_2569": "หลักสูตรต่อเนื่อง คอมพิวเตอร์และไอโอที ฉบับ 2569",
+    "grad_aiot_2568": "หลักสูตร ป.โท/ป.เอก AIoT ฉบับ 2568",
+}
+
+
 def doc_label(program_id: str | None) -> str:
     """
     ป้ายบอก LLM ว่าเอกสารชิ้นนี้เป็นของหลักสูตรฉบับไหน
     เอกสารบรรยายมีแต่ฉบับเก่า (2565/2566) — ไม่ติดป้าย LLM เคยหยิบ "135 หน่วยกิต" ของ 2565
     มาตอบเป็นของหลักสูตรปกติ 2569 (จริง 138) เพราะแยกไม่ออกว่าเอกสารเป็นของฉบับไหน
+    แต่ต้องไม่ห้ามใช้ตัวเลขฉบับเก่าเด็ดขาด — ถามเทียบ 2565 กับ 2569 แล้วบอตตอบว่า 2565 ไม่มีข้อมูล (H05)
     """
     from app.retrieve.hybrid import DOC_FALLBACK
     if not program_id:
         return ""
+    name = PROGRAM_LABELS.get(program_id, program_id)
     newer = next((new for new, olds in DOC_FALLBACK.items() if program_id in olds), None)
     if newer:
-        return (f"[เอกสารหลักสูตรฉบับเก่า {program_id} — ปัจจุบันใช้ฉบับ {newer} แล้ว "
-                "ใช้ได้เฉพาะเนื้อหาบรรยาย ห้ามใช้หน่วยกิต/รายวิชา/ตัวเลขจากส่วนนี้เป็นของฉบับปัจจุบัน]\n")
-    return f"[เอกสารหลักสูตร {program_id}]\n"
+        return (f"[เอกสาร{name} (ฉบับเก่า ปัจจุบันใช้{PROGRAM_LABELS.get(newer, newer).removeprefix('หลักสูตร')}) — "
+                "ตัวเลขในส่วนนี้เป็นของฉบับเก่านี้เท่านั้น ใช้ตอบได้เมื่อผู้ถามถามถึงฉบับนี้ "
+                "ห้ามนำไปตอบเป็นของฉบับปัจจุบัน]\n")
+    return f"[เอกสาร{name}]\n"
 
 
 NO_DOCS_CONTEXT = ("(ค้นเอกสารของภาควิชาแล้ว ไม่พบส่วนที่เกี่ยวข้องกับคำถามนี้ — "
