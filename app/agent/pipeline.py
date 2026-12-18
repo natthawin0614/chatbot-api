@@ -82,6 +82,40 @@ def smalltalk_plan(analysis: dict, state=None) -> tuple[str | None, str]:
     return None, ("ประวัติการคุยล่าสุด:\n" + convo) if convo else "(เพิ่งเริ่มคุย)"
 
 
+# ค่าพิเศษของ entities.semester แปลว่าขอแผนการเรียนทุกภาคเรียน
+FULL_PLAN = "ALL"
+
+
+def _semester_block(pid: str, sem: str, info: dict, want: str | None) -> str:
+    """
+    รายวิชาของภาคเรียนเดียวเป็นข้อความ
+    ถ้าเทอมนั้นมีหลายแผนการเรียน ต้องแยกรายงานทีละแผน ไม่งั้นได้ตัวเลขที่รวมสองแผนเข้าด้วยกัน
+    แต่ถ้าทุกวิชาในเทอมเป็นของทุกแผน (plan ว่าง) แสดงครั้งเดียว ไม่ต้องซ้ำทีละแผน
+    """
+    from app.retrieve.sql_lookup import semester_plan
+
+    if want:
+        wanted_plans = [want]
+    else:
+        split = any(c.get("plan") for c in semester_plan(pid, sem, None)["courses"])
+        wanted_plans = (info["plans"] or [None]) if split else [None]
+    blocks = []
+    for pl in wanted_plans:
+        key = None if pl is None else pl.split(":")[-1].strip()
+        plan = semester_plan(pid, sem, key)
+        if not plan["courses"]:
+            continue
+        lines = [f"    {c['code']} {c['name_en'] or c['name_th']} {c['credits']} หน่วยกิต"
+                 + (f" [เลือก 1 ใน {c['choice_group']}]" if c["choice_group"] else "")
+                 for c in plan["courses"]]
+        label = f"แผน {key}" if key else "ทุกแผน"
+        blocks.append(f"  {label} — รวม {plan['credits']} หน่วยกิต"
+                      + (" (วิชาในกลุ่มตัวเลือกนับครั้งเดียว เพราะเลือกเรียนอย่างใดอย่างหนึ่ง)"
+                         if plan["choice_groups"] else "")
+                      + "\n" + "\n".join(lines))
+    return f"ภาคเรียน {sem}\n" + "\n\n".join(blocks) if blocks else ""
+
+
 # ── แปลงผล SQL เป็นข้อความให้ LLM อ่าน ──────────────────────────────
 def facts_context(progs: list[str], topics: list[str]) -> tuple[str, list[dict]]:
     """
@@ -249,27 +283,23 @@ def sql_context(analysis: dict) -> tuple[str, list[dict], list[dict]]:
         info = program_info(pid)
         if not info:
             continue
-        if sem:
-            # ถ้าเทอมนั้นมีหลายแผนการเรียน ต้องแยกรายงานทีละแผน
-            # ไม่งั้นจะได้ตัวเลขที่รวมสองแผนเข้าด้วยกัน ซึ่งไม่มีนักศึกษาคนไหนเรียนแบบนั้น
-            want = ent.get("plan")
-            wanted_plans = [want] if want else (info["plans"] or [None])
-            blocks = []
-            for pl in wanted_plans:
-                key = None if pl is None else pl.split(":")[-1].strip()
-                plan = semester_plan(pid, sem, key)
-                if not plan["courses"]:
-                    continue
-                lines = [f"    {c['code']} {c['name_en'] or c['name_th']} {c['credits']} หน่วยกิต"
-                         + (f" [เลือก 1 ใน {plan['choice_groups'][0]}]" if c["choice_group"] else "")
-                         for c in plan["courses"]]
-                label = f"แผน {key}" if key else "ทุกแผน"
-                blocks.append(f"  {label} — รวม {plan['credits']} หน่วยกิต"
-                              + (" (วิชาในกลุ่มตัวเลือกนับครั้งเดียว เพราะเลือกเรียนอย่างใดอย่างหนึ่ง)"
-                                 if plan["choice_groups"] else "")
-                              + "\n" + "\n".join(lines))
-            if blocks:
-                parts.append(f"{info['name']} ภาคเรียน {sem}\n" + "\n\n".join(blocks))
+        if sem == FULL_PLAN:
+            # ขอแผนการเรียนทั้งหลักสูตร: ไล่ทุกภาคเรียนที่มีในทะเบียน
+            # (ย้ายมาจาก branch claude/full-curriculum-plan 4 ธ.ค. — เดิมได้แค่สรุปหน่วยกิตรายเทอม ไม่มีชื่อวิชา)
+            sem_blocks = [b for s_ in info["semesters"]
+                          if (b := _semester_block(pid, s_, info, ent.get("plan")))]
+            if sem_blocks:
+                parts.append(
+                    f"{info['name']} · แผนการเรียนตลอดหลักสูตร"
+                    + (f" · หน่วยกิตรวมตลอดหลักสูตร (ตัวเลขทางการ) {info['total_credits']}"
+                       if info["total_credits"] else "")
+                    + "\n\n" + "\n\n".join(sem_blocks))
+                sources.append({"where": f"ตารางรายวิชา · {info['name']} ทุกภาคเรียน",
+                                "detail": info["source"], "verified": bool(info["verified"])})
+        elif sem:
+            block = _semester_block(pid, sem, info, ent.get("plan"))
+            if block:
+                parts.append(f"{info['name']} {block}")
                 sources.append({"where": f"ตารางรายวิชา · {info['name']} เทอม {sem}",
                                 "detail": info["source"], "verified": bool(info["verified"])})
         else:

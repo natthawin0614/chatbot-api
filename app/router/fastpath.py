@@ -52,6 +52,11 @@ PEOPLE_LIST_RE = re.compile(
     re.IGNORECASE)
 
 # ขอดูภาพผังหลักสูตร / แผนการเรียนทั้งหลักสูตร (ไม่ใช่ถามวิชาเทอมใดเทอมหนึ่ง)
+# คำที่บอกว่าอยากดูทุกภาคเรียน ไม่ใช่เทอมเดียว (จาก branch claude/full-curriculum-plan)
+FULL_PLAN_RE = re.compile(
+    r"(ตลอด(หลักสูตร|\s*[4๔]\s*ปี)|วิชาทั้งหมด|ทั้งหมดที่ต้องเรียน|ทั้งหลักสูตร|ทุกเทอม|ทุกภาค|ทุกชั้นปี"
+    r"|ครบ\s*[4๔]\s*ปี|สี่ปี|อะไรบ้างทั้งหมด)")
+
 WANTS_MAP_RE = re.compile(
     r"(ผังหลักสูตร|ผังการเรียน|ขอดู.{0,12}(แผน|ผัง|หลักสูตร)|"
     r"แผนการเรียน.{0,6}(ตลอด|ทั้งหมด|ทั้งหลักสูตร|4\s*ปี|สี่ปี)|รูป.{0,4}(หลักสูตร|แผนการเรียน))")
@@ -288,6 +293,15 @@ def route(query: str) -> dict | None:
                              "plan": None},
                 "program_filter": progs, "needs_image": False,
                 "confidence": 0.85, "decided_by": "fastpath:ถามแผนการเรียน"}
+
+    # ขอแผนการเรียนทั้งหลักสูตร ("ตลอด 4 ปี", "วิชาทั้งหมด") → ทุกภาคเรียนจากตาราง (semester "ALL")
+    # ไม่ระบุหลักสูตรก็ส่งไปถามกลับตามปกติ (intent course)
+    if not sem and FULL_PLAN_RE.search(q) and re.search(r"(เรียน|วิชา|ผัง)", q):
+        return {"route": "SQL", "intent": "course", "standalone_query": q,
+                "entities": {"course_codes": [], "person_names": [], "semester": "ALL",
+                             "plan": plan},
+                "program_filter": progs, "needs_image": True,
+                "confidence": 0.9, "decided_by": "fastpath:แผนการเรียนทั้งหลักสูตร"}
 
     if WANTS_MAP_RE.search(q):
         return {"route": "SQL", "intent": "program", "standalone_query": q,
