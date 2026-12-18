@@ -234,6 +234,22 @@ def find_person(name: str) -> list[dict]:
                 ORDER BY p.name_th""", (like, like)).fetchall()
             if rows:
                 break
+        if not rows and core.split():
+            # สะกดผิดเล็กน้อย ("พิกุนแก้ว" "ปิติเขด") — LIKE ต้องตรงทุกตัวอักษรจึงไม่เจอ
+            # เทียบความคล้ายกับชื่อต้นและนามสกุลทุกคน รับเฉพาะที่ใกล้มาก (0.8) และชนะอันดับสองชัดเจน
+            import difflib
+            want = core.split()[0]
+            scored = []
+            for pid, nth in con.execute("SELECT id, name_th FROM people"):
+                parts = re.sub(r"^((นางสาว|น\.ส|ศ|รศ|ผศ|อ|ดร|นาย|นาง)\.?\s*)+", "", nth or "").split()
+                best = max((difflib.SequenceMatcher(None, want, p).ratio() for p in parts), default=0)
+                scored.append((best, pid))
+            scored.sort(reverse=True)
+            if scored and scored[0][0] >= 0.8 and (len(scored) < 2 or scored[0][0] - scored[1][0] >= 0.1):
+                rows = con.execute("""
+                    SELECT p.*, a.path AS photo_path, a.caption AS photo_caption
+                    FROM people p LEFT JOIN assets a ON a.person_id = p.id
+                    WHERE p.id = ?""", (scored[0][1],)).fetchall()
     out = []
     for r in rows:
         d = dict(r)
