@@ -348,7 +348,10 @@ def sql_context(analysis: dict) -> tuple[str, list[dict], list[dict]]:
                 total = sum(r["credits"] or 0 for r in rows if not r["choice_group"]) + sum(
                     max(r["credits"] or 0 for r in rows if r["choice_group"] == g)
                     for g in {r["choice_group"] for r in rows if r["choice_group"]})
-                parts.append(f"  {pl} (วิชาเฉพาะแผน รวม {total} หน่วยกิต):\n" + "\n".join(
+                # ระบุรวมทั้งหลักสูตรของแผนด้วย — ถาม "แผนโครงงานกี่หน่วยกิต" เคยตอบ 21 (แค่วิชาเฉพาะแผน)
+                whole = (f" · รวมทั้งหลักสูตรตามแผนนี้ {info['total_credits']} หน่วยกิต"
+                         if info["total_credits"] else "")
+                parts.append(f"  {pl} (วิชาเฉพาะแผน รวม {total} หน่วยกิต{whole}):\n" + "\n".join(
                     f"    เทอม {r['semester']} {r['code']} {r['name_en'] or r['name_th']} {r['credits']} หน่วยกิต"
                     + (" [เลือก 1 ในกลุ่มนี้]" if r["choice_group"] else "") for r in rows))
             # หน่วยกิตรายเทอมและรายปี — เดิมไม่ส่งไป ถาม "ปี 1 ทั้งปีกี่หน่วยกิต" เลยตอบว่าไม่มีข้อมูล
