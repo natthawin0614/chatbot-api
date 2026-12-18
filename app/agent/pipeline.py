@@ -43,9 +43,6 @@ SMALLTALK = (
 
 GREET_AGAIN = "สวัสดีอีกครั้งครับ 😊 มีอะไรอยากถามเรื่องหลักสูตร รายวิชา หรืออาจารย์ต่อไหมครับ"
 
-SMALLTALK_FALLBACK = ("ขอโทษครับ เรื่องนี้ผมตอบให้ไม่ได้ ผมช่วยได้เรื่องหลักสูตร รายวิชา "
-                      "การรับสมัคร และอาจารย์ของภาควิชาครับ")
-
 SMALLTALK_SYSTEM = (
     "คุณคือ NongAuanIoT ผู้ช่วยของภาควิชาวิศวกรรมระบบไอโอทีและสารสนเทศ สจล. เป็นผู้ชาย ลงท้าย \"ครับ\"\n"
     "ข้อความล่าสุดไม่ใช่คำถามเรื่องข้อมูลภาควิชา ให้ตอบสั้น 1-2 ประโยค เป็นกันเอง ดูจากประวัติการคุยด้วย\n"
@@ -590,8 +587,18 @@ def generate(query: str, context: str, extra_rule: str = "",
             parts.clear()  # โมเดลหลักล้มกลางทาง ตัวสำรองกำลังเขียนใหม่ทั้งหมด
         else:
             notes.append(ev["text"])
+            if ev["type"] == "error" and parts:      # ขาดกลางคำตอบ — บอกผู้ใช้เหมือนที่เว็บบอก
+                parts.append(f"\n\n(ขออภัยครับ {ev['text']})")
     return "".join(parts).strip(), " · ".join(notes)
 
+
+
+def set_answer(result: dict, text: str) -> None:
+    """ใส่คำตอบ — Gemini ล่มทุกตัวให้บอกผู้ใช้ตรง ๆ ว่าลองใหม่ และตั้ง error ให้ตัววัดผลไม่นับว่าตอบแล้ว"""
+    from app.llm import AI_BUSY
+    result["text"] = text or AI_BUSY
+    if not text:
+        result["error"] = "ai_unavailable"
 
 
 def ask(query: str, history: list[dict] | None = None, use_rerank: bool = True,
@@ -628,7 +635,7 @@ def ask(query: str, history: list[dict] | None = None, use_rerank: bool = True,
         t2 = time.time()
         text, note = generate(query, convo, system_override=SMALLTALK_SYSTEM)
         result["timing"]["generate"] = time.time() - t2
-        result["text"] = text or SMALLTALK_FALLBACK
+        set_answer(result, text)
         result["notes"].append(note)
         return result
 
@@ -713,7 +720,7 @@ def ask(query: str, history: list[dict] | None = None, use_rerank: bool = True,
              if route == "MULTI" else "") + live_rule_for(ctx) + full_plan_rule(a)
     text, note = generate(q, ctx, extra)
     result["timing"]["generate"] = time.time() - t2
-    result["text"] = text or "(โมเดลไม่ได้ตอบกลับ)"
+    set_answer(result, text)
     result["notes"].append(note)
     return result
 

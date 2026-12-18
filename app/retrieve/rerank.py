@@ -61,6 +61,11 @@ def rerank(query: str, hits: list[dict], top_k: int = 5,
     if client is None:
         return hits[:top_k], "ไม่มี API key — ใช้อันดับเดิมจาก RRF"
 
+    # Gemini เพิ่งเงียบไปในคำถามนี้ (router รอจนหมดเวลา) — ข้ามขั้นนี้ เก็บเวลาไว้ให้ตัวเขียนคำตอบ
+    from app.llm import recently_silent
+    if recently_silent(os.getenv("GEMINI_MODEL_ROUTER", DEFAULT_MODEL)):
+        return hits[:top_k], "ข้ามการจัดอันดับ (Gemini เพิ่งขัดข้อง) — ใช้อันดับเดิม"
+
     model = model or os.getenv("GEMINI_MODEL_ROUTER", DEFAULT_MODEL)
     docs = "\n\n".join(
         f"[{i}] แหล่ง: {h.get('source_label') or h.get('url')}\n"

@@ -101,6 +101,8 @@ def run_case(url: str, case: dict) -> dict:
            "notes": r.get("notes"), "error": r.get("error"),
            "answer": text, "source": case.get("source")}
     out.update(score(case, text))
+    if out["error"]:      # ข้อความ "ระบบขัดข้อง" มีอีเมล/คำว่าติดต่อ ตรงเฉลยบางข้อโดยบังเอิญ — ไม่นับว่าตอบ
+        out.update({"score": 0.0, "missing": [f"(ไม่ได้คำตอบ: {out['error']})"]})
     return out
 
 
