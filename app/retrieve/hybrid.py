@@ -120,6 +120,15 @@ def rrf(*ranked_lists: list[tuple[str, float]], k: int = RRF_K) -> dict[str, flo
     return fused
 
 
+# หลักสูตร 2569 มีแต่ตารางรายวิชา ไม่มีเอกสารบรรยาย (chunks ไม่มีชิ้นไหนผูกกับ 2569)
+# กรองแค่ 2569 จึงเหลือแต่หน้าเว็บทั่วไป เอกสารอาชีพ/ฝึกงานของ ป.ตรีหายหมด (R2 ในรายงานรีวิว)
+# → ค้นรวมฉบับก่อนหน้าของหลักสูตรเดียวกันด้วย
+DOC_FALLBACK = {
+    "iot_bachelor_2569": ["iot_bachelor_2565"],
+    "dual_degree_2569": ["dual_degree_2566"],
+}
+
+
 def search(query: str, top_k: int = 5, program_id: str | None = None,
            doc_type: str | None = None) -> list[dict]:
     con = sqlite3.connect(DB_PATH)
@@ -140,8 +149,9 @@ def search(query: str, top_k: int = 5, program_id: str | None = None,
         params: list = list(ids)
         if program_id:
             # กรองก่อนจัดอันดับ กันเอกสารหลักสูตรอื่นมาปน
-            sql += " AND (program_id = ? OR program_id IS NULL)"
-            params.append(program_id)
+            pids = [program_id] + DOC_FALLBACK.get(program_id, [])
+            sql += f" AND (program_id IN ({','.join('?' * len(pids))}) OR program_id IS NULL)"
+            params.extend(pids)
         if doc_type:
             sql += " AND doc_type = ?"
             params.append(doc_type)

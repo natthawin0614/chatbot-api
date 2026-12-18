@@ -372,6 +372,11 @@ async function ask(text){
           if (!gotFirst){ gotFirst = true; bubble.innerHTML = ''; }
           answer += ev.text; render(true);
         }
+        else if (ev.type === 'reset'){
+          // โมเดลหลักล้มกลางคำตอบ เซิร์ฟเวอร์ให้ตัวสำรองเขียนใหม่ — ล้างข้อความครึ่งเดียวทิ้ง
+          answer = ''; gotFirst = false;
+          bubble.innerHTML = '<div class="status-line">เซิร์ฟเวอร์ AI ไม่ว่าง กำลังเขียนคำตอบใหม่...</div>';
+        }
         else if (ev.type === 'clarify'){ options = ev.options || []; render(false); }
         else if (ev.type === 'done'){ finished = ev; render(false); }
         else if (ev.type === 'error'){ answer += '\n\n(' + ev.text + ')'; render(false); }

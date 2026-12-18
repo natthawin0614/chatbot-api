@@ -52,7 +52,52 @@ _NAME_ALIASES = {"INTERNET OF THINGS": "IOT", "INTRODUCTION": "INTRO",
                  "การเขียนโปรแกรม": "PROGRAMMING PROG", "สหกิจ": "CO-OP COOP",
                  "โครงงาน": "PROJECT", "ไอโอที": "IOT", "วงจร": "CIRCUIT CIRCUITS",
                  "ไฟฟ้า": "ELECTRICAL ELEC", "ดิจิทัล": "DIGITAL", "เครือข่าย": "NETWORK NETWORKS",
-                 "ฐานข้อมูล": "DATABASE", "ความปลอดภัย": "SECURITY", "ไร้สาย": "WIRELESS"}
+                 "ฐานข้อมูล": "DATABASE", "ความปลอดภัย": "SECURITY", "ไร้สาย": "WIRELESS",
+                 # เพิ่ม 13 ธ.ค. 2569 — คำที่นักเรียนใช้ถาม แต่เดิมหาวิชา 2569 ไม่เจอ
+                 # (ถาม "วิชาไซเบอร์" / "มีวิชา AI ไหม" แล้วบอตตอบว่าไม่มี ทั้งที่มี CYB SECU, AIOT)
+                 "ไซเบอร์": "CYBER", "ปัญญาประดิษฐ์": "AI", "เอไอ": "AI", "คลาวด์": "CLOUD",
+                 "ฝึกงาน": "TRAINING", "ฝังตัว": "EMBEDDED", "ไมโครคอนโทรลเลอร์": "MICROCONTROLLER",
+                 "เซนเซอร์": "SENSOR", "โครงสร้างข้อมูล": "DATA STRUCTURE", "อัลกอริทึม": "ALGORITHM",
+                 "ความน่าจะเป็น": "PROBABILITY", "สถิติ": "STATISTICS", "แอปพลิเคชัน": "APPLICATION",
+                 "มือถือ": "MOBILE", "โมบาย": "MOBILE", "ระบบปฏิบัติการ": "OPERATING",
+                 "สัมมนา": "SEMINAR", "อุตสาหกรรม": "INDUSTRIAL", "ต่างประเทศ": "ABROAD OVERSEAS",
+                 "เขียนแบบ": "DRAWING", "เว็บ": "WEB", "แมชชีนเลิร์นนิง": "AI",
+                 "MACHINE LEARNING": "AI"}
+
+# ชื่อวิชาหลักสูตร 2569 เป็นตัวย่อจากผังหลักสูตร ("CYB SECU", "AIOT") ไม่มีชื่อไทยหรือชื่อเต็ม
+# ขยายตัวย่อในชื่อวิชาให้เป็นคำเต็มก่อนเทียบ คำค้นแบบเต็ม/แปลจากไทยจึงตรงได้
+_ABBR_EXPAND = {"CYB": "CYBER", "SECU": "SECURITY", "AIOT": "AI IOT ARTIFICIAL INTELLIGENCE OF THINGS", "IIOT": "INDUSTRIAL IOT",
+                "DATACOM": "DATA COMMUNICATION", "PROG": "PROGRAMMING", "STRUCT": "STRUCTURE",
+                "ST": "STRUCTURE", "ALGO": "ALGORITHM", "MICRO": "MICROCONTROLLER",
+                "EMBED": "EMBEDDED", "MOB": "MOBILE", "APP": "APPLICATION", "DEV": "DEVELOPMENT",
+                "OS": "OPERATING SYSTEM", "ORG": "ORGANIZATION", "SEN": "SENSOR",
+                "PHYS": "PHYSICS", "STAT": "STATISTICS", "PROB": "PROBABILITY",
+                "DISCR": "DISCRETE", "MATH": "MATHEMATICS", "CIR": "CIRCUIT", "CIRCT": "CIRCUIT",
+                "TRNG": "TRAINING", "STDY": "STUDY", "ABRD": "ABROAD", "OVRSEA": "OVERSEAS",
+                "IND": "INDUSTRIAL", "NETWRK": "NETWORK", "NET": "NETWORK", "ANA": "ANALYSIS",
+                "ANAL": "ANALYSIS", "PRINC": "PRINCIPLES", "PLC": "PROGRAMMABLE LOGIC CONTROLLER",
+                "OOP": "OBJECT ORIENTED PROGRAMMING", "SYS": "SYSTEM", "DIGI": "DIGITAL",
+                "SEMICON": "SEMICONDUCTOR", "EMAG": "ELECTROMAGNETIC", "MODER": "MODERN",
+                "OPT": "OPTICS", "TR": "TRANSDUCER", "DE": "DESIGN"}
+
+
+def expand_abbr(name_en: str | None) -> str:
+    """
+    ชื่อวิชาแบบขยายตัวย่อ ใช้แสดงให้ LLM อ่าน — คืน "" ถ้าไม่มีอะไรให้ขยาย
+    เช่น "CYB SECU" → "CYBER SECURITY" · "AIOT" → "ARTIFICIAL INTELLIGENCE OF THINGS"
+    (เคยเจอ: ส่ง "AIOT" ไปให้ LLM แล้วมันตอบว่าหลักสูตรไม่มีวิชา AI)
+    """
+    words = re.split(r"[\s,()/&-]+", (name_en or "").upper())
+    out, changed = [], False
+    for w in words:
+        full = _ABBR_EXPAND.get(w)
+        if full:
+            changed = True
+            # AIOT ขยายไว้หลายแบบเพื่อการค้น — แสดงแค่ชื่อเต็มอันเดียวพอ
+            out.append("ARTIFICIAL INTELLIGENCE OF THINGS (AI + IoT)" if w == "AIOT" else full)
+        elif w:
+            out.append(w)
+    return " ".join(out) if changed else ""
 
 
 def find_course_by_name(name: str, limit: int = 8) -> list[dict]:
@@ -78,9 +123,12 @@ def find_course_by_name(name: str, limit: int = 8) -> list[dict]:
     need = max(1, (len(set(original)) + 1) // 2)
     scored = []
     for r in rows:
-        hay = f" {(r['name_en'] or '').upper()} {r['name_th'] or ''} "
-        hay_words = set(re.split(r"[\s,()/-]+", hay))
-        # คำภาษาอังกฤษต้องตรงทั้งคำ ("AI" ไม่ควรตรง "AIOT") ภาษาไทยไม่มีเว้นวรรคจึงใช้ substring
+        en = (r['name_en'] or '').upper()
+        en += " " + " ".join(_ABBR_EXPAND.get(w, "") for w in re.split(r"[\s,()/&-]+", en))
+        hay = f" {en} {r['name_th'] or ''} "
+        hay_words = set(re.split(r"[\s,()/&-]+", hay))
+        # คำภาษาอังกฤษต้องตรงทั้งคำ ("AI" ไม่ตรง "AIR") ภาษาไทยไม่มีเว้นวรรคจึงใช้ substring
+        # AIOT ถูกขยายเป็น "AI IOT" ข้างบน ถาม "วิชา AI" จึงเจอวิชา AIoT — ตั้งใจ เพราะเป็นวิชา AI จริง
         score = sum(1 for w in set(words)
                     if (w in hay_words if w.isascii() else w in hay))
         if score >= need:
@@ -214,6 +262,56 @@ def all_people() -> list[dict]:
         d = dict(r)
         d["expertise"] = json.loads(d["expertise"] or "[]")
         out.append(d)
+    return out
+
+
+# วันที่ของข้อมูลในตาราง program_facts (store/program_facts.json) — เว็บภาควิชาเก็บมาเมื่อ 6 ก.ย. 2569
+# ถ้าเก็บเว็บใหม่/แก้ตาราง ให้แก้บรรทัดนี้ด้วย บอตใช้บอกผู้ถามว่าข้อมูลเป็นของวันไหน
+FACTS_AS_OF = "ข้อมูลเว็บภาควิชาเก็บเมื่อ 6 ก.ย. 2569 · ตรวจทานเมื่อ 14 ธ.ค. 2569"
+
+FACT_TOPICS = {
+    # หัวข้อที่ผู้ใช้ถาม → คำในคอลัมน์ key ของ program_facts
+    "fee":       ("ค่าธรรมเนียม",),
+    "admission": ("จำนวนรับ", "เกณฑ์คะแนน", "เปิดรับ", "ช่องทางสมัคร", "ผู้มีสิทธิ์สมัคร"),
+    "dates":     ("เปิดรับ", "ช่องทางสมัคร"),   # วันรับสมัครจริงมาจาก app/retrieve/kmitl_admission.py
+    "contact":   ("ที่ตั้ง", "โทรศัพท์", "อีเมล", "LINE", "Facebook", "เว็บไซต์"),
+    "duration":  ("ระยะเวลา", "ชื่อปริญญา"),
+}
+
+
+def _fact_family(pid: str) -> str:
+    """iot_bachelor_2565 → iot_bachelor (ข้อเท็จจริงเก็บไว้ที่ฉบับล่าสุดของแต่ละตระกูล)"""
+    return re.sub(r"_\d{4}$", "", pid or "")
+
+
+def program_facts(program_ids: list[str] | None = None, topics: list[str] | None = None) -> list[dict]:
+    """
+    ข้อเท็จจริงสั้น ๆ ที่ตรวจแล้ว (ค่าเทอม จำนวนรับ เกณฑ์คะแนน ที่ตั้ง ช่องทางติดต่อ ระยะเวลา)
+    program_ids ว่าง = ทุกหลักสูตร · topics ว่าง = ทุกหัวข้อ · ข้อมูลระดับภาควิชาใช้ program_id = 'dept'
+    """
+    con = _con()
+    try:
+        rows = [dict(r) for r in con.execute(
+            "SELECT f.program_id, f.key, f.value, f.note, f.source, p.name AS program_name "
+            "FROM program_facts f LEFT JOIN programs p ON p.program_id = f.program_id "
+            "ORDER BY f.rowid")]
+    except sqlite3.OperationalError as e:      # ฐานข้อมูลเก่าที่ยังไม่มีตาราง program_facts
+        if "no such table" not in str(e):
+            raise
+        return []
+    finally:
+        con.close()
+    fams = {_fact_family(p) for p in (program_ids or [])}
+    keys = [k for t in (topics or []) for k in FACT_TOPICS.get(t, ())]
+    out = []
+    for r in rows:
+        if r["program_id"] != "dept" and fams and _fact_family(r["program_id"]) not in fams:
+            continue
+        if r["program_id"] == "dept" and topics and not {"contact", "admission", "dates"} & set(topics):
+            continue
+        if keys and not any(k in r["key"] for k in keys):
+            continue
+        out.append(r)
     return out
 
 

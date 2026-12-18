@@ -24,7 +24,9 @@ ROOT = Path(__file__).resolve().parents[2]
 DB_PATH = ROOT / "store" / "iote.db"
 
 COURSE_CODE_RE = re.compile(r"(?<!\d)(\d{8})(?!\d)")
-SEMESTER_RE = re.compile(r"(?:ปี\s*)?(\d)\s*[/]\s*(\d)|เทอม\s*(\d)\s*ปี\s*(\d)")
+# "1/2" · "เทอม 2 ปี 1" · "ปี 1 เทอม 2" / "ปี 1 ภาคเรียนที่ 2" (แบบหลังเดิมจับไม่ได้ → ไปรอ LLM แล้วหาเทอมไม่เจอ)
+SEMESTER_RE = re.compile(r"(?:ปี\s*)?(\d)\s*[/]\s*(\d)|เทอม\s*(\d)\s*ปี\s*(\d)"
+                         r"|ปี(?:ที่)?\s*(\d)\s*(?:เทอม|ภาค(?:เรียน|การศึกษา)?)\s*(?:ที่)?\s*(\d)")
 
 # ภาษาไทยไม่มีเว้นวรรค ใช้ \b ไม่ได้ — "ขอบคุณครับ" ไม่มีขอบคำระหว่าง ณ กับ ค
 # จึงใช้ \b เฉพาะคำภาษาอังกฤษ (ไม่งั้น "hi" จะไปจับ "history")
@@ -50,6 +52,11 @@ PEOPLE_LIST_RE = re.compile(
     re.IGNORECASE)
 
 # ขอดูภาพผังหลักสูตร / แผนการเรียนทั้งหลักสูตร (ไม่ใช่ถามวิชาเทอมใดเทอมหนึ่ง)
+# คำที่บอกว่าอยากดูทุกภาคเรียน ไม่ใช่เทอมเดียว (จาก branch claude/full-curriculum-plan)
+FULL_PLAN_RE = re.compile(
+    r"(ตลอด(หลักสูตร|\s*[4๔]\s*ปี)|วิชาทั้งหมด|ทั้งหมดที่ต้องเรียน|ทั้งหลักสูตร|ทุกเทอม|ทุกภาค|ทุกชั้นปี"
+    r"|ครบ\s*[4๔]\s*ปี|สี่ปี|อะไรบ้างทั้งหมด)")
+
 WANTS_MAP_RE = re.compile(
     r"(ผังหลักสูตร|ผังการเรียน|ขอดู.{0,12}(แผน|ผัง|หลักสูตร)|"
     r"แผนการเรียน.{0,6}(ตลอด|ทั้งหมด|ทั้งหลักสูตร|4\s*ปี|สี่ปี)|รูป.{0,4}(หลักสูตร|แผนการเรียน))")
@@ -66,7 +73,41 @@ PLAN_RE = re.compile(r"(แผน\s*(สหกิจ|co-?op|โครงงา�
 COURSE_NAME_RE = re.compile(
     r"วิชา\s*([A-Za-z][A-Za-z0-9&\- ]{1,50}?|[ก-๙]+(?:\s*\d)?)\s*(?=$|[ก-๙?]|กี่|เรียน|คือ|มี)")
 
-CAREER_RE = re.compile(r"(จบไป|จบแล้ว|อาชีพ|ทำงานอะไร|ทำงานที่ไหน|สายงาน|งานอะไร)")
+# ข้อเท็จจริงสั้น ๆ ที่มีตาราง program_facts ตอบได้ตรง ๆ — เดิมไปค้นเอกสารแล้วตัวเลขปนกัน
+# (ค่าเทอม 25,000 ของ ป.ตรีปกติ ปนกับ 40,000 ของสองปริญญา และ 72,500 ค่าใช้จ่ายต่อหัวของ ป.เอก)
+FACT_TOPIC_RES = {
+    "fee": re.compile(r"(ค่าเทอม|ค่าธรรมเนียม|ค่าเรียน|ค่าใช้จ่าย|เสียเงิน|กี่บาท|แพง|ถูกกว่า.{0,10}(บาท|เทอม)|tuition|\bfee)",
+                      re.IGNORECASE),
+    "admission": re.compile(r"(รับกี่คน|จำนวนรับ|รับทั้งหมด|รับสมัครกี่|เกณฑ์คะแนน|สัดส่วนคะแนน|ใช้คะแนน"
+                            r"|ค่าน้ำหนัก|ใช้คะแนนอะไร|สมัครที่ไหน|สมัครยังไง|สมัครได้ที่"
+                            # ข้อมูลรับสมัครรายปี → ตอบด้วยข้อมูลสดจาก mytcas (app/retrieve/mytcas.py)
+                            r"|tcas|mytcas|portfolio|พอร์ต|โควตา|quota|รอบ\s*[1-4]|รอบไหน|กี่รอบ|เปิดรับ|รับสมัคร"
+                            r"|โครงการรับ|รอบ\s*admission|สมัครยังไง)", re.IGNORECASE),
+    # วันเปิด-ปิดรับ/ค่าสมัคร/ประกาศ → ระบบรับสมัคร สจล. (app/retrieve/kmitl_admission.py)
+    # แยกจาก admission เพราะบล็อกนี้ยาว (~16 โครงการ) ถามจำนวนรับ/คะแนนไม่ต้องแนบ
+    "dates": re.compile(r"(หมดเขต|ปิดรับ|เปิดรับ.{0,10}(วัน|เมื่อ|ถึง|ช่วง|ตอนไหน|อยู่|บ้าง|ไหม|มั้ย)|ค่าสมัคร|กำหนดการ"
+                        r"|วันสุดท้าย.{0,12}สมัคร|ประกาศรับสมัคร|ยังสมัครได้|สมัครยังไง|สมัครที่ไหน|สมัครได้ที่"
+                        r"|สมัคร.{0,15}(ถึงวัน|ถึงเมื่อ|ทันไหม|ทันมั้ย|ทันมั๊ย|ทันอยู่|ทันป่าว|วันไหน|เมื่อไหร่|เมื่อไร|ช่วงไหน|ได้ถึง))",
+                        re.IGNORECASE),
+    # "เรียนกี่ปี ได้ปริญญาอะไร" — ตารางเล็ก แสดงทุกหลักสูตรได้ (เดิมรวมกับหน่วยกิตรวมแล้วถามกลับ)
+    "duration": re.compile(r"((เรียน|ใช้เวลา|หลักสูตร|จบใน|จบภายใน)\S{0,12}?\s*กี่ปี|(ได้|จบ).{0,12}ปริญญาอะไร|ได้วุฒิอะไร)"),
+    "contact": re.compile(r"(อยู่ที่ไหน|อยู่ตรงไหน|อยู่ตึก|ตึกไหน|อาคารไหน|ชั้นไหน|ที่ตั้ง|ติดต่อ(?!สื่อสาร)|(?<!ไซ)เบอร์|โทรศัพท์|โทรหา|โทรไป|โทรถาม"
+                          r"|อีเมลภาค|อีเมลของภาค|ไลน์|\bline\b|เฟซ|facebook|เพจ)", re.IGNORECASE),
+}
+
+
+def fact_topics(q: str) -> list[str]:
+    topics = [t for t, rx in FACT_TOPIC_RES.items() if rx.search(q)]
+    # ถามหน่วยกิตด้วย → ให้เส้นทะเบียนหลักสูตรตอบ (ตาราง facts ไม่มีหน่วยกิตของ ป.ตรีปกติ/สองปริญญา)
+    if "duration" in topics and "หน่วยกิต" in q:
+        topics.remove("duration")
+    return topics
+
+
+# "งานอะไร" เฉย ๆ กว้างเกิน จับ "ฝึกงานอะไรบ้าง" "ปี 3 ต้องทำงานอะไร" "โปรเจกต์ทำงานอะไรได้" ไปเส้นอาชีพ (R6)
+CAREER_RE = re.compile(r"(จบไป|จบแล้ว|อาชีพ|(?<!ฝึก)ทำงานอะไร|ทำงานที่ไหน|สายงาน|ตำแหน่งงาน|หางาน)")
+# คำที่บอกว่าเป็นเรื่องระหว่างเรียน ไม่ใช่อาชีพหลังจบ
+NOT_CAREER_RE = re.compile(r"(ฝึกงาน|สหกิจ|ปี\s*\d|เทอม|ภาคเรียน|โปรเจกต์|โครงงาน|ระหว่างเรียน)")
 
 # แผนการเรียนเป็นทางเลือกที่แยกกันชัดเจน ถ้าไม่จับจะรวมหน่วยกิตของทั้งสองแผนเข้าด้วยกัน
 PLAN_HINTS = {
@@ -80,7 +121,8 @@ PROGRAM_FAMILIES = {
     "dual": ["สองปริญญา", "2 ปริญญา", "ควบ", "dual", "ฟิสิกส์"],
     "cont": ["ต่อเนื่อง", "คอมพิวเตอร์และไอโอที"],
     "grad": ["ป.โท", "ปริญญาโท", "ป.เอก", "ปริญญาเอก", "ปร.ด", "วศ.ม", "ดุษฎี", "มหาบัณฑิต"],
-    "bachelor": ["หลักสูตรปกติ", "ป.ตรีปกติ", "หลักสูตรใหม่", "ปัจจุบัน"],
+    # "ไอโอทีปกติ" / "หลักสูตรไอโอทีปกติ" เดิมไม่ตรง "หลักสูตรปกติ" เลยหาหลักสูตรไม่เจอ
+    "bachelor": ["หลักสูตรปกติ", "ป.ตรีปกติ", "หลักสูตรใหม่", "ปัจจุบัน", "ไอโอทีปกติ", "iotปกติ", "ภาคปกติ"],
 }
 PROGRAM_BY_YEAR = {   # (ตระกูล, ปี) → program_id
     ("bachelor", "2569"): "iot_bachelor_2569", ("bachelor", "2565"): "iot_bachelor_2565",
@@ -154,7 +196,22 @@ def detect_semester(text: str) -> str | None:
         return None
     if m.group(1):
         return f"{m.group(1)}/{m.group(2)}"
+    if m.group(5):
+        return f"{m.group(5)}/{m.group(6)}"
     return f"{m.group(4)}/{m.group(3)}"
+
+
+_POLITE_RE = re.compile(
+    r"(ครับผม|ครับ|คับ|ค่ะ|คะ|ค่า|จ้า|จ้ะ|นะ|น้า|เลย|ด้วย|หน่อย|พี่|น้อง|บอท|บอต|ทุกคน|มาก|"
+    r"ไว้คุยกันใหม่|ไว้คุยใหม่|แล้วเจอกัน|"
+    r"there|everyone|bot|[\s!?.,~😊🙏👋]+)", re.IGNORECASE)
+
+
+def _after_greeting(q: str) -> str:
+    """ข้อความที่เหลือหลังตัดคำทักทายและคำลงท้ายออก — ว่างแปลว่าทักทายอย่างเดียว"""
+    m = GREETING_RE.match(q)
+    rest = q[m.end():] if m else q
+    return _POLITE_RE.sub("", rest).strip()
 
 
 def route(query: str) -> dict | None:
@@ -164,7 +221,10 @@ def route(query: str) -> dict | None:
         return None
 
     # ทักทายสั้น ๆ เท่านั้น — "สวัสดีครับ วิชา 01236611 กี่หน่วยกิต" ต้องไปตอบคำถาม ไม่ใช่ทักกลับ
-    if GREETING_RE.match(q) and len(q) < 30 and not COURSE_CODE_RE.search(q):
+    # ต้องไม่มีอะไรเหลือหลังตัดคำทักทาย — "สวัสดี แนะนำสาขานี้หน่อย" สั้นไม่ถึง 30 ตัวอักษร
+    # แต่มีคำขอจริงต่อท้าย เดิมได้ข้อความแนะนำตัวสำเร็จรูปกลับไปโดยไม่ตอบเรื่องที่ขอ
+    if GREETING_RE.match(q) and len(q) < 30 and not COURSE_CODE_RE.search(q) \
+            and not _after_greeting(q):
         return {"route": "NO_RETRIEVAL", "intent": "smalltalk", "standalone_query": q,
                 "entities": {}, "program_filter": [], "needs_image": False,
                 "confidence": 0.95, "decided_by": "fastpath:ทักทาย"}
@@ -177,10 +237,32 @@ def route(query: str) -> dict | None:
                 "program_filter": detect_program(q), "needs_image": False,
                 "confidence": 0.99, "decided_by": "fastpath:พบรหัสวิชา 8 หลัก"}
 
+    # ค่าเทอม / จำนวนรับ / เกณฑ์คะแนน / ที่ตั้ง-ติดต่อ → ตาราง program_facts (ต้องมาก่อน LIVE_RE
+    # ซึ่งจับ "รับกี่คน" แล้วส่งให้ LLM เดา) · ถามชื่ออาจารย์ เช่น "ติดต่ออาจารย์ปิติเขต" ไม่นับ
+    topics = fact_topics(q)
+    # ถามเทียบ ("สองปริญญาแพงกว่าปกติมั้ย") → แสดงทุกหลักสูตร และห้ามเติมหลักสูตรจากบทสนทนาก่อนหน้า
+    # แต่ "และ/กับ" ที่แค่เชื่อมสองหัวข้อ ("ค่าเทอมและจำนวนรับของสองปริญญา") ไม่ใช่การเทียบ
+    # → เทียบเมื่อเจอ 2 หลักสูตรขึ้นไป หรือเจอหลักสูตรเดียวแต่มีคำเรียกอีกฝั่ง ("ไอโอทีกับสองปริญญา")
+    # ไม่เจอหลักสูตรเลย → ไม่ถือว่าเทียบ ให้ state เติมหลักสูตรที่คุยค้างอยู่ได้ (ถามต่อเนื่อง)
+    named = detect_program(q)
+    compare = bool(COMPARE_RE.search(q) or "กว่า" in q or len(named) >= 2
+                   or (re.search(r"กับ|และ", q) and len(named) == 1
+                       and re.search(r"ไอโอที|\biot\b|ปกติ|ป\.ตรี|ต่อเนื่อง|ป\.โท|ป\.เอก", q, re.IGNORECASE)))
+    if topics and not any(n in q for n in known_person_names()) and not re.search(r"อาจารย์|อ\.", q):
+        return {"route": "SQL", "intent": "facts", "standalone_query": q,
+                "entities": {"course_codes": [], "person_names": [], "semester": None,
+                             "fact_topics": topics},
+                "program_filter": [] if compare else named, "all_programs": compare,
+                "needs_image": False,
+                "confidence": 0.9, "decided_by": f"fastpath:ข้อเท็จจริง ({', '.join(topics)})"}
+
     if LIVE_RE.search(q):
         return None      # เรื่องรับสมัครเปลี่ยนทุกปี ให้ LLM ตัดสินว่าต้องดึงสดไหม
 
-    if COMPARE_RE.search(q) and not PLAN_RE.search(q):   # เทียบแผนในหลักสูตรเดียว ทะเบียนตอบได้
+    # ตัดชื่อหลักสูตรต่อเนื่อง "วิศวกรรมคอมพิวเตอร์และไอโอที" ออกก่อนเช็ก ไม่งั้นคำว่า "วิศวกรรมคอม"
+    # ในชื่อหลักสูตรทำให้ถูกนับเป็นคำถามเทียบสาขา แล้วหลุดจากเส้น SQL (ถามกี่หน่วยกิตเลยหาไม่เจอ)
+    q_cmp = re.sub(r"วิศวกรรมคอมพิวเตอร์และไอโอที|คอมพิวเตอร์และไอโอที", "", q)
+    if COMPARE_RE.search(q_cmp) and not PLAN_RE.search(q):   # เทียบแผนในหลักสูตรเดียว ทะเบียนตอบได้
         return None      # คำถามเชิงเทียบต้องให้ LLM แตกเป็นคำถามย่อย (เส้น MULTI)
 
     # ระบุทั้งภาคเรียนและหลักสูตร = query ตารางได้ตรง ๆ ไม่ต้องตีความอะไรเพิ่ม
@@ -229,7 +311,20 @@ def route(query: str) -> dict | None:
                 "entities": {"course_codes": [], "person_names": [], "semester": None,
                              "plan": None},
                 "program_filter": progs, "needs_image": False,
+                # ถามความต่าง/เลือกได้ไหม (ไม่ใช่ตัวเลข) และไม่รู้หลักสูตร → ใช้สองหลักสูตรที่มีแผนให้เลือก
+                # ไม่ถามกลับ ตามนโยบาย "คำถามบรรยายตอบภาพรวมเลย" (ดู clarify.py)
+                "default_programs": [] if re.search(r"หน่วยกิต|วิชา|เทอม", q)
+                else [LATEST["bachelor"], LATEST["dual"]],
                 "confidence": 0.85, "decided_by": "fastpath:ถามแผนการเรียน"}
+
+    # ขอแผนการเรียนทั้งหลักสูตร ("ตลอด 4 ปี", "วิชาทั้งหมด") → ทุกภาคเรียนจากตาราง (semester "ALL")
+    # ไม่ระบุหลักสูตรก็ส่งไปถามกลับตามปกติ (intent course)
+    if not sem and FULL_PLAN_RE.search(q) and re.search(r"(เรียน|วิชา|ผัง)", q):
+        return {"route": "SQL", "intent": "course", "standalone_query": q,
+                "entities": {"course_codes": [], "person_names": [], "semester": "ALL",
+                             "plan": plan},
+                "program_filter": progs, "needs_image": True,
+                "confidence": 0.9, "decided_by": "fastpath:แผนการเรียนทั้งหลักสูตร"}
 
     if WANTS_MAP_RE.search(q):
         return {"route": "SQL", "intent": "program", "standalone_query": q,
@@ -245,7 +340,9 @@ def route(query: str) -> dict | None:
                 "program_filter": progs, "needs_image": False,
                 "confidence": 0.9, "decided_by": "fastpath:ถามหน่วยกิตรวม"}
 
-    if CAREER_RE.search(q):
+    # มีคำว่าจบ (จบไป/จบแล้ว) = ถามอาชีพแน่ ยกเว้น "โปรเจกต์จบ/โครงงานจบ" ซึ่งเป็นเรื่องระหว่างเรียน
+    after_grad = re.search(r"(?<!โปรเจกต์)(?<!โปรเจค)(?<!โครงงาน)จบ", q)
+    if CAREER_RE.search(q) and not (NOT_CAREER_RE.search(q) and not after_grad):
         return {"route": "VECTOR", "intent": "career", "standalone_query": q,
                 "entities": {}, "program_filter": progs, "needs_image": False,
                 "confidence": 0.85, "decided_by": "fastpath:ถามเรื่องอาชีพ"}

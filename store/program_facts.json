@@ -1,0 +1,213 @@
+{
+  "_about": "ข้อเท็จจริงสั้น ๆ ที่ต้องตอบแม่นทุกครั้ง (ค่าเทอม ระยะเวลา จำนวนรับ เกณฑ์คะแนน ที่ตั้ง ช่องทางติดต่อ) — ตรวจกับต้นฉบับทีละตัวโดย Claude Code 14 ธ.ค. 2569 · build_db.py ใส่ลงตาราง program_facts แล้วตอบผ่าน SQL แทนการค้นเอกสาร เพราะในเอกสารตัวเลขพวกนี้ปนกับตัวเลขอื่น (เช่น 72,500 บาท = ค่าใช้จ่ายต่อหัว ไม่ใช่ค่าเทอม) · value=null แปลว่า 'ไม่มีข้อมูล' ให้บอตตอบตรง ๆ ว่าไม่มี ห้ามเดา · note = ข้อควรระวังที่บอตต้องบอกผู้ใช้ (เขียนเป็นภาษาที่ผู้ใช้อ่าน ห้ามเขียนเป็นคำสั่งถึงบอต — บอตคัดลอกไปทั้งประโยค)",
+  "facts": [
+    {
+      "program_id": "dept",
+      "key": "ที่ตั้งภาควิชา",
+      "value": "ชั้น 12 อาคารเรียนรวม 12 ชั้น คณะวิศวกรรมศาสตร์ สจล. เลขที่ 1 ซอยฉลองกรุง 1 แขวงลาดกระบัง เขตลาดกระบัง กรุงเทพฯ 10520",
+      "source": "เว็บภาควิชา: CONTACT (about-us)"
+    },
+    {
+      "program_id": "dept",
+      "key": "โทรศัพท์",
+      "value": "02-329-8000 ต่อ 5129 · 02-329-8301 ต่อ 235",
+      "source": "เว็บภาควิชา: CONTACT (about-us)"
+    },
+    {
+      "program_id": "dept",
+      "key": "อีเมล",
+      "value": "iote@kmitl.ac.th",
+      "source": "เว็บภาควิชา: CONTACT (about-us)"
+    },
+    {
+      "program_id": "dept",
+      "key": "LINE",
+      "value": "@iotekmitl",
+      "source": "เว็บภาควิชา: CONTACT (about-us)"
+    },
+    {
+      "program_id": "dept",
+      "key": "Facebook",
+      "value": "www.facebook.com/IOTE.KMITL",
+      "source": "เว็บภาควิชา: CONTACT (about-us)"
+    },
+    {
+      "program_id": "dept",
+      "key": "เว็บไซต์",
+      "value": "www.iote.kmitl.ac.th",
+      "source": "เว็บภาควิชา"
+    },
+    {
+      "program_id": "dept",
+      "key": "ช่องทางสมัครเรียน",
+      "value": "ระบบรับสมัครของสำนักทะเบียน สจล. https://admission.reg.kmitl.ac.th/",
+      "source": "เว็บภาควิชา: หน้าหลักสูตร 2569"
+    },
+    {
+      "program_id": "iot_bachelor_2569",
+      "key": "ชื่อปริญญา",
+      "value": "วศ.บ. วิศวกรรมระบบไอโอทีและสารสนเทศ (B.Eng. IoT System and Information Engineering)",
+      "source": "เว็บภาควิชา: ADMISSION"
+    },
+    {
+      "program_id": "iot_bachelor_2569",
+      "key": "ระยะเวลาเรียน",
+      "value": "4 ปี",
+      "source": "เว็บภาควิชา: หน้าหลักสูตร 2569"
+    },
+    {
+      "program_id": "iot_bachelor_2569",
+      "key": "ภาษาที่ใช้สอน / วิทยาเขต",
+      "value": "ภาษาไทย (หลักสูตรปกติ) · วิทยาเขตลาดกระบัง",
+      "source": "เว็บภาควิชา: ADMISSION"
+    },
+    {
+      "program_id": "iot_bachelor_2569",
+      "key": "ค่าธรรมเนียมการศึกษา",
+      "value": "25,000 บาท/ภาคการศึกษา",
+      "source": "เว็บภาควิชา: ADMISSION และหน้า Bachelor of Engineering (IoT System and Information)"
+    },
+    {
+      "program_id": "iot_bachelor_2569",
+      "key": "จำนวนรับ TCAS รอบ 1 Portfolio",
+      "value": "35 คน",
+      "note": "เว็บภาควิชาเขียนไม่ตรงกัน: หน้า IoT System and Information เขียน 35 คน แต่หน้า ADMISSION เขียน 75 คน ควรเช็กประกาศรับสมัครล่าสุดอีกครั้ง",
+      "source": "เว็บภาควิชา: IoT System and Information / ADMISSION"
+    },
+    {
+      "program_id": "iot_bachelor_2569",
+      "key": "จำนวนรับ TCAS รอบ 2 Quota",
+      "value": "15 คน",
+      "source": "เว็บภาควิชา: ADMISSION"
+    },
+    {
+      "program_id": "iot_bachelor_2569",
+      "key": "จำนวนรับ TCAS รอบ 3 Admission",
+      "value": "5 คน",
+      "source": "เว็บภาควิชา: ADMISSION"
+    },
+    {
+      "program_id": "iot_bachelor_2569",
+      "key": "เกณฑ์คะแนน TCAS รอบ 3 Admission",
+      "value": "TGAT 20% · TPAT3 25% · A-Level คณิตศาสตร์ประยุกต์ 1 25% · A-Level ฟิสิกส์ 30% (ต้องจบ ม.6 สายวิทย์-คณิต หรือ ปวช. ช่างอุตสาหกรรม)",
+      "source": "เว็บภาควิชา: ADMISSION"
+    },
+    {
+      "program_id": "iot_bachelor_2569",
+      "key": "เปิดรับ TCAS1 Portfolio",
+      "value": "วันสุดท้าย 20 มกราคม 2569 (รอบที่ประกาศบนเว็บ)",
+      "note": "กำหนดการเปลี่ยนทุกปี ควรเช็กประกาศรับสมัครล่าสุด",
+      "source": "เว็บภาควิชา: หน้าหลักสูตร 2569"
+    },
+    {
+      "program_id": "dual_degree_2569",
+      "key": "ชื่อปริญญา",
+      "value": "วศ.บ. วิศวกรรมระบบไอโอทีและสารสนเทศ + วท.บ. ฟิสิกส์อุตสาหกรรม (หลักสูตรสองปริญญา เรียน 4 ปี ได้ 2 ปริญญา)",
+      "source": "เว็บภาควิชา: Dual Degree / ABOUT IoTE"
+    },
+    {
+      "program_id": "dual_degree_2569",
+      "key": "ระยะเวลาเรียน",
+      "value": "4 ปี (ได้ 2 ปริญญา)",
+      "source": "เว็บภาควิชา: ABOUT IoTE"
+    },
+    {
+      "program_id": "dual_degree_2569",
+      "key": "ภาษาที่ใช้สอน / วิทยาเขต",
+      "value": "ภาษาไทย (หลักสูตรปกติ) · วิทยาเขตลาดกระบัง",
+      "source": "เว็บภาควิชา: Dual Degree"
+    },
+    {
+      "program_id": "dual_degree_2569",
+      "key": "ค่าธรรมเนียมการศึกษา",
+      "value": "40,000 บาท/ภาคการศึกษา (ฟิสิกส์อุตสาหกรรม 20,000 + วิศวกรรมระบบไอโอที 20,000)",
+      "source": "เอกสารโครงการหลักสูตรควบ 2 ปริญญา ปรับปรุง 2566 หน้า 3 · เว็บภาควิชา: Dual Degree (B.Eng. IoT + B.Sc. Industrial Physics) (ตรวจแล้ว: หน้าเว็บ Dual Degree มีเลข 25,000 ปนอยู่ แต่สองแหล่งนี้ระบุ 40,000 ตรงกัน)"
+    },
+    {
+      "program_id": "dual_degree_2569",
+      "key": "จำนวนรับ TCAS รอบ 1 Portfolio",
+      "value": "25 คน",
+      "source": "เว็บภาควิชา: Dual Degree"
+    },
+    {
+      "program_id": "dual_degree_2569",
+      "key": "จำนวนรับ TCAS รอบ 2 Quota",
+      "value": "10 คน",
+      "source": "เว็บภาควิชา: Dual Degree"
+    },
+    {
+      "program_id": "dual_degree_2569",
+      "key": "จำนวนรับ TCAS รอบ 3 Admission",
+      "value": "10 คน",
+      "source": "เว็บภาควิชา: Dual Degree"
+    },
+    {
+      "program_id": "dual_degree_2569",
+      "key": "เกณฑ์คะแนน TCAS รอบ 3 Admission",
+      "value": "TGAT 20% · A-Level คณิตศาสตร์ประยุกต์ 1 40% · A-Level ฟิสิกส์ 40% (ม.6 วิทย์-คณิต วิทยาศาสตร์ ≥ 21 หน่วยกิต คณิตศาสตร์ ≥ 12 หน่วยกิต)",
+      "source": "เว็บภาควิชา: Dual Degree"
+    },
+    {
+      "program_id": "cs_iot_cont_2569",
+      "key": "ชื่อปริญญา",
+      "value": "วศ.บ. วิศวกรรมคอมพิวเตอร์และไอโอที (หลักสูตรต่อเนื่อง) (B.Eng. Computer Engineering and IoT)",
+      "source": "เว็บภาควิชา: หน้าหลักสูตรต่อเนื่อง"
+    },
+    {
+      "program_id": "cs_iot_cont_2569",
+      "key": "ผู้มีสิทธิ์สมัคร",
+      "value": "ผู้จบประกาศนียบัตรวิชาชีพชั้นสูง (ปวส.)",
+      "source": "เว็บภาควิชา: หน้าหลักสูตรต่อเนื่อง"
+    },
+    {
+      "program_id": "cs_iot_cont_2569",
+      "key": "ระยะเวลาเรียน",
+      "value": "3 ปี",
+      "source": "เว็บภาควิชา: หน้าหลักสูตรต่อเนื่อง"
+    },
+    {
+      "program_id": "cs_iot_cont_2569",
+      "key": "หน่วยกิตรวมตลอดหลักสูตร",
+      "value": "118 หน่วยกิต",
+      "source": "เว็บภาควิชา: หน้าหลักสูตรต่อเนื่อง"
+    },
+    {
+      "program_id": "cs_iot_cont_2569",
+      "key": "ค่าธรรมเนียมการศึกษา",
+      "value": null,
+      "note": "ไม่มีข้อมูลค่าเทอมของหลักสูตรต่อเนื่องในเอกสารที่มี สอบถามได้ที่ iote@kmitl.ac.th",
+      "source": "-"
+    },
+    {
+      "program_id": "grad_aiot_2568",
+      "key": "ชื่อปริญญา",
+      "value": "ปร.ด. (เอไอโอทีและสารสนเทศ) — Ph.D. (AIoT and Information)",
+      "source": "มคอ.2 หลักสูตรปริญญาเอก 2568 หน้า 4"
+    },
+    {
+      "program_id": "grad_aiot_2568",
+      "key": "หน่วยกิตรวมตลอดหลักสูตร",
+      "value": "แบบ 1.1 (จบ ป.โท) 48 หน่วยกิต · แบบ 2.1 (จบ ป.โท) 48 หน่วยกิต · แบบ 2.2 (จบ ป.ตรี) 72 หน่วยกิต",
+      "source": "มคอ.2 หลักสูตรปริญญาเอก 2568 หน้า 4 และ 14"
+    },
+    {
+      "program_id": "grad_aiot_2568",
+      "key": "ระยะเวลาเรียน",
+      "value": "3 ปี (แบบ 1.1 และ 2.1) · 4 ปี (แบบ 2.2)",
+      "source": "มคอ.2 หลักสูตรปริญญาเอก 2568 หน้า 4"
+    },
+    {
+      "program_id": "grad_aiot_2568",
+      "key": "ภาษาที่ใช้สอน",
+      "value": "ภาษาไทยและภาษาอังกฤษ",
+      "source": "มคอ.2 หลักสูตรปริญญาเอก 2568 หน้า 5"
+    },
+    {
+      "program_id": "grad_aiot_2568",
+      "key": "ค่าธรรมเนียมการศึกษา",
+      "value": null,
+      "note": "ไม่มีอัตราค่าเทอมในเอกสาร — ตัวเลข 72,500 บาทต่อปีในเอกสารเป็นค่าใช้จ่ายต่อหัวในการผลิตบัณฑิต ไม่ใช่ค่าเทอม สอบถามค่าเทอมได้ที่ iote@kmitl.ac.th",
+      "source": "มคอ.2 หลักสูตรปริญญาเอก 2568 หน้า 13"
+    }
+  ]
+}

@@ -39,6 +39,7 @@ PROGRAMS = {
     "ข้อมูลสรุป-หลักสูตรIoT-2565": ("iot_bachelor_2565", "หลักสูตร IoT ตรี ปรับปรุง 2565"),
     "ปร.ด. เอไอโอที": ("grad_aiot_2568", "หลักสูตร ป.โท/ป.เอก เอไอโอทีและสารสนเทศ 2568"),
     "โครงการหลักสูตรควบ": ("dual_degree_2566", "หลักสูตรควบ 2 ปริญญา IoT + ฟิสิกส์ 2566"),
+    "มคอ2-ปป2569": ("iot_bachelor_2569", "หลักสูตร IoT ตรี ปรับปรุง 2569 (ฉบับปัจจุบัน)"),
     "หลักสูตรรวมไอโอที1ปริ": ("iot_bachelor_2569", "หลักสูตร IoT ตรี ปรับปรุง 2569"),
     "หลักสูตรรวมไอโอที2ปริ": ("dual_degree_2569", "หลักสูตรควบ 2 ปริญญา 2569"),
     "คอมและไอโอทีต่อเนื่อง": ("cs_iot_cont_2569", "หลักสูตรคอมพิวเตอร์และไอโอที ต่อเนื่อง 2569"),
@@ -157,9 +158,35 @@ def pack(blocks: list[str]) -> list[str]:
     return final
 
 
+_CONTEXT: dict | None = None
+
+
+def context_for(meta: dict) -> str | None:
+    """
+    บริบทของ chunk จาก store/chunk_context.json (Contextual Retrieval)
+    PDF: "<บริบทเอกสาร> — <บริบทช่วงหน้า>" · เว็บ: บริบทของหน้านั้น
+    """
+    global _CONTEXT
+    if _CONTEXT is None:
+        p = STORE / "chunk_context.json"
+        _CONTEXT = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+    if meta.get("doc_type") == "website":
+        from urllib.parse import unquote
+        return (_CONTEXT.get("web") or {}).get(unquote(meta.get("source_file") or ""))
+    doc = (_CONTEXT.get("pdf") or {}).get(meta.get("source_file") or "")
+    if not doc:
+        return None
+    pg = meta.get("page_number") or 0
+    part = next((r[2] for r in doc.get("ranges", []) if r[0] <= pg <= r[1]), None)
+    return f"{doc['doc']} — {part}" if part else doc["doc"]
+
+
 def make_chunks(text: str, meta: dict) -> list[dict]:
     header_bits = [b for b in (meta.get("program_label"), meta.get("source_label")) if b]
-    header = " · ".join(header_bits)
+    context = context_for(meta)
+    if context:
+        header_bits.append(f"บริบท: {context}")
+    header = "\n".join(header_bits)
     out = []
     for body in pack(split_blocks(text)):
         if len(body) < MIN_CHARS:
@@ -170,6 +197,7 @@ def make_chunks(text: str, meta: dict) -> list[dict]:
             # ข้อความที่จะเอาไป embed มีบริบทนำหน้า ส่วน body คือของจริงที่เอาไปให้ LLM อ่าน
             "embed_text": f"{header}\n{body}" if header else body,
             "content": body,
+            "context": context,
             "n_chars": len(body),
             "has_table": has_table,
         })
@@ -244,6 +272,10 @@ def main() -> None:
     for k, n in Counter(c["program_id"] or "ไม่ระบุ (เว็บ/ทั่วไป)" for c in chunks).most_common():
         print(f"   {k:<26} {n:>5}")
     print(f"\nchunk ที่เป็นตาราง: {sum(1 for c in chunks if c['has_table'])}")
+    # เอกสาร/หน้าเว็บใหม่ที่ยังไม่ได้เขียนบริบทใน store/chunk_context.json (ดู DATA_UPDATE.md ข้อ 5)
+    no_ctx = [c for c in chunks if not c.get("context")]
+    print(f"chunk ที่ไม่มีบริบท: {len(no_ctx)}" + ("" if not no_ctx else " ⚠️ ต้องเพิ่มใน store/chunk_context.json · "
+          + ", ".join(sorted({c.get('source_label') or c.get('url') or '?' for c in no_ctx})[:5])))
     print(f"บันทึกที่ {OUT_PATH.relative_to(ROOT)}")
 
 

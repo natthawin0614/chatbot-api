@@ -1,13 +1,18 @@
 """
 ตัดสินเส้นทาง + จำบริบท + ถามกลับ — จุดเดียวที่ทั้ง ask() และ ask_stream() เรียกใช้
 
-ถามกลับเมื่อไหร่:
-  * กฎ: ถามข้อมูลทะเบียน (หน่วยกิต วิชาในเทอม) แต่ไม่บอกหลักสูตร และบทสนทนาก็ไม่เคยพูดถึง
-    → ถามว่าหมายถึงหลักสูตรไหน เพราะแต่ละหลักสูตรตัวเลขต่างกันจริง เดาผิดคือตอบผิด
-  * LLM: router เลือกเส้น CLARIFY เองเมื่อเห็นว่าคำถามกำกวม
+ถามกลับเมื่อไหร่ (ตัดสินใหม่ 14 ธ.ค. 2569 ตาม reports/router_review_2026-12-14.md ข้อ 0):
+  * ถามกลับ: คำถามตัวเลขจากทะเบียน (หน่วยกิต วิชาในเทอม ผังหลักสูตร — intent course/program)
+    ที่ไม่บอกหลักสูตร และบทสนทนาก็ไม่เคยพูดถึง เพราะแต่ละหลักสูตรตัวเลขต่างกันจริง เดาผิดคือตอบผิด
+  * ไม่ถามกลับ ตอบภาพรวมเลย:
+      - คำถามบรรยาย เช่น อาชีพ ฝึกงาน เรียนไหวไหม เงินเดือน
+        (เดิมเลือกข้อความถามกลับตาม intent แล้ว router ให้ intent=career กับคำถามฝึกงาน
+         เลยได้ "อยากทราบเรื่องอาชีพของหลักสูตรไหน" กับทุกเรื่อง — R5)
+      - intent facts (ค่าเทอม จำนวนรับ ติดต่อ) — ตารางเล็ก แสดงทุกหลักสูตรได้อยู่แล้ว
+  * router (LLM) เลือก CLARIFY เอง: ยอมเฉพาะเรื่องอาจารย์ (ชื่อที่ตรงได้หลายคน)
+    เรื่องอื่นเปลี่ยนเป็นตอบภาพรวม
 
 ไม่ถามกลับซ้ำสองครั้งติด — ถ้าถามไปแล้วผู้ใช้ยังตอบไม่ชัด ให้ตอบเท่าที่ทำได้ดีกว่าถามวนไม่จบ
-
 เมื่อผู้ใช้กดตัวเลือก ระบบเอาคำถามเดิมที่พักไว้มาตอบต่อ โดยไม่ต้องส่งให้ LLM ตีความใหม่
 """
 from __future__ import annotations
@@ -30,10 +35,14 @@ ALL_MARK = "*"
 
 NEEDS_PROGRAM_INTENTS = {"course", "program"}
 
-QUESTIONS = {
-    "career": "อยากทราบเรื่องอาชีพของหลักสูตรไหนครับ แต่ละหลักสูตรจบไปทำงานต่างกันพอสมควร",
-    None: "อยากทราบของหลักสูตรไหนครับ แต่ละหลักสูตรรายวิชาและหน่วยกิตไม่เหมือนกัน",
-}
+# ถามกลับเฉพาะเรื่องตัวเลขจากทะเบียน จึงมีข้อความเดียว
+CLARIFY_QUESTION = "อยากทราบของหลักสูตรไหนครับ แต่ละหลักสูตรรายวิชาและหน่วยกิตไม่เหมือนกัน"
+
+# คำถามที่ต้องตอบด้วยข้อมูลจริง — ห้ามไปเส้น NO_RETRIEVAL ซึ่งตอบโดยไม่ค้นอะไรเลย
+FACT_RE = re.compile(
+    r"(ค่าเทอม|ค่าธรรมเนียม|ค่าใช้จ่าย|ค่าเรียน|บาท|ทุน|หน่วยกิต|หลักสูตร|วิชา|รับสมัคร|รับกี่คน|"
+    r"จำนวนรับ|คะแนน|GPAX|เกรด|TCAS|portfolio|โควตา|สอบ|เงินเดือน|ฝึกงาน|สหกิจ|ภาคอินเตอร์|"
+    r"นานาชาติ|สาขา|ภาควิชา|แนะนำ|international|tuition|fee)", re.IGNORECASE)
 
 
 def _options() -> dict[str, str]:
@@ -42,31 +51,33 @@ def _options() -> dict[str, str]:
 
 def _needs_program(a: dict) -> bool:
     """
-    คำถามนี้ต้องรู้หลักสูตรก่อนถึงจะตอบถูกไหม
-      * ข้อมูลทะเบียน (หน่วยกิต วิชาในเทอม ผังหลักสูตร) — ตัวเลขต่างกันจริงทุกหลักสูตร
-      * อาชีพ — ควบ 2 ปริญญามีสายฟิสิกส์ ป.โทเน้นวิจัย ตอบรวมจะปนกันจนอ่านไม่รู้เรื่อง
+    ต้องถามหลักสูตรก่อนไหม — เฉพาะคำถามตัวเลขจากทะเบียน (intent course/program)
     ไม่ถามถ้ามีรหัสหรือชื่อวิชา เพราะวิชาบอกหลักสูตรอยู่แล้ว
     """
     ent = a.get("entities") or {}
     if a.get("program_filter") or ent.get("course_codes") or ent.get("course_names"):
         return False
-    if a.get("route") in ("SQL", "CLARIFY") and a.get("intent") in NEEDS_PROGRAM_INTENTS:
-        return True
-    if a.get("intent") != "career" or a.get("route") not in ("VECTOR", "CLARIFY"):
-        return False
-    # "จบไปทำงานอะไร ทับกับวิศวะคอมไหม" — เป็นคำถามเชิงเทียบสาขา ตอบภาพรวมได้เลย ถามกลับแล้วจะดูแปลก
-    from app.router.fastpath import COMPARE_RE
-    return not COMPARE_RE.search(a.get("standalone_query") or "")
+    return a.get("route") in ("SQL", "CLARIFY") and a.get("intent") in NEEDS_PROGRAM_INTENTS
 
 
 def _clarify_program(a: dict) -> dict:
     out = copy.deepcopy(a)
     out.update({
         "route": "CLARIFY",
-        "clarify_question": QUESTIONS.get(a.get("intent"), QUESTIONS[None]),
+        "clarify_question": CLARIFY_QUESTION,
         "clarify_options": list(_options()),
         "decided_by": (a.get("decided_by") or "") + " → ถามกลับ: ไม่ระบุหลักสูตร",
     })
+    return out
+
+
+def _answer_overview(a: dict, why: str) -> dict:
+    """ไม่ถามกลับ — ค้นข้อความแบบไม่กรองหลักสูตรแล้วตอบภาพรวม"""
+    out = copy.deepcopy(a)
+    out.pop("clarify_question", None)
+    out.pop("clarify_options", None)
+    out.update({"route": "VECTOR", "program_filter": []})
+    out["decided_by"] = (a.get("decided_by") or "") + f" → {why}: ตอบภาพรวม"
     return out
 
 
@@ -125,6 +136,18 @@ def plan_route(query: str, state=None, history: list[dict] | None = None) -> dic
     if state is not None:
         a = state.fill_gaps(a)
         state.remember(a)
+    # คำถามบรรยายที่ยังไม่รู้หลักสูตร (แม้ดูจากบทสนทนาแล้ว) — ใช้ค่าเริ่มต้นที่ router เสนอ แทนการถามกลับ
+    # ใส่หลัง remember() เพื่อไม่ให้จำว่าผู้ใช้เลือกหลักสูตรนี้แล้ว
+    if not a.get("program_filter") and a.get("default_programs"):
+        a["program_filter"] = list(a["default_programs"])
+
+    # ── 2.1 กันแต่งตัวเลข: เส้น NO_RETRIEVAL ตอบโดยไม่ค้นอะไร ───────────
+    # ถ้าคำถามแตะเรื่องเงิน/จำนวนรับ/หลักสูตร ต้องค้นก่อนเสมอ
+    # (เคยเจอ "หลักสูตรอินเตอร์ค่าเทอมเท่าไหร่" → router ส่งมาเส้นนี้ แล้ว LLM แต่ง "75,000 บาท")
+    if a.get("route") == "NO_RETRIEVAL" and not (a.get("decided_by") or "").startswith(
+            "fastpath:ทักทาย") and FACT_RE.search(query):
+        a["route"] = "VECTOR"
+        a["decided_by"] = (a.get("decided_by") or "") + " → ถามข้อมูลจริง ต้องค้นก่อน (ห้ามตอบลอย ๆ)"
 
     just_asked = bool(getattr(state, "last_was_clarify", False))
 
@@ -133,20 +156,18 @@ def plan_route(query: str, state=None, history: list[dict] | None = None) -> dic
         # ถามเรื่องหลักสูตรด้วยชุดตัวเลือกมาตรฐานเสมอ ไม่ว่ากฎหรือ LLM จะเป็นคนตัดสิน
         # ตัวเลือกเหมือนกันทุกครั้ง และกดแล้วตอบต่อได้ทันทีโดยไม่ต้องให้ LLM ตีความใหม่
         ent = a.get("entities") or {}
-        if a.get("route") == "SQL":
-            parked_route = "SQL"
-        elif a.get("intent") == "career":
-            parked_route = "VECTOR"
-        else:   # LLM เลือก CLARIFY เอง — ถ้าถามเทอมหรือภาพรวมหลักสูตรค้นทะเบียนได้
-            parked_route = "SQL" if ent.get("semester") or a.get("intent") == "program" else "VECTOR"
+        parked_route = "SQL" if (a.get("route") == "SQL" or ent.get("semester")
+                                 or a.get("intent") == "program") else "VECTOR"
         a = _clarify_program(a)
         _park(state, a, query, parked_route)
 
     elif a.get("route") == "CLARIFY":
         if just_asked or not a.get("clarify_question"):
             # ถามไปแล้วรอบหนึ่ง หรือ LLM ไม่ได้บอกว่าจะถามอะไร — ตอบเท่าที่ทำได้แทน
-            a["route"] = "VECTOR"
-            a["decided_by"] = (a.get("decided_by") or "") + " · ข้ามการถามกลับ (ถามไปแล้ว)"
+            a = _answer_overview(a, "ข้ามการถามกลับ (ถามไปแล้ว)")
+        elif a.get("intent") != "people":
+            # LLM ถามกลับกับคำถามบรรยาย (อาชีพ ฝึกงาน เรียนไหวไหม) — ตอบภาพรวมดีกว่า
+            a = _answer_overview(a, "ไม่ถามกลับเรื่องบรรยาย")
         elif state is not None:
             opts = [o for o in (a.get("clarify_options") or []) if o][:5]
             a["clarify_options"] = opts

@@ -70,7 +70,9 @@ class ConversationState:
 
         # อาจารย์ไม่ได้ผูกกับหลักสูตรใดหลักสูตรหนึ่งในทะเบียน ถ้าเติมหลักสูตรเก่าเข้ามา
         # จะได้ข้อมูลหลักสูตรแทนข้อมูลอาจารย์
-        if not analysis.get("program_filter") and self.active_program and not is_people:
+        # all_programs = คำถามเทียบหลักสูตร ต้องเห็นทุกฝั่ง ห้ามเหลือแค่หลักสูตรที่คุยค้างอยู่
+        if not analysis.get("program_filter") and self.active_program and not is_people \
+                and not analysis.get("all_programs"):
             analysis["program_filter"] = [self.active_program]
             used.append(f"หลักสูตร {self.active_program}")
         if not ent.get("plan") and self.active_plan and ent.get("semester"):

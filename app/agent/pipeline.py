@@ -43,9 +43,6 @@ SMALLTALK = (
 
 GREET_AGAIN = "สวัสดีอีกครั้งครับ 😊 มีอะไรอยากถามเรื่องหลักสูตร รายวิชา หรืออาจารย์ต่อไหมครับ"
 
-SMALLTALK_FALLBACK = ("ขอโทษครับ เรื่องนี้ผมตอบให้ไม่ได้ ผมช่วยได้เรื่องหลักสูตร รายวิชา "
-                      "การรับสมัคร และอาจารย์ของภาควิชาครับ")
-
 SMALLTALK_SYSTEM = (
     "คุณคือ NongAuanIoT ผู้ช่วยของภาควิชาวิศวกรรมระบบไอโอทีและสารสนเทศ สจล. เป็นผู้ชาย ลงท้าย \"ครับ\"\n"
     "ข้อความล่าสุดไม่ใช่คำถามเรื่องข้อมูลภาควิชา ให้ตอบสั้น 1-2 ประโยค เป็นกันเอง ดูจากประวัติการคุยด้วย\n"
@@ -54,7 +51,10 @@ SMALLTALK_SYSTEM = (
     "แล้วชวนกลับมาถามเรื่องภาควิชา\n"
     "- คำถามนอกเรื่องหรือเรื่องที่ไม่มีทางรู้ (เช่น เรื่องส่วนตัวหรือรูปร่างหน้าตาของอาจารย์): "
     "บอกตรง ๆ ว่าไม่มีข้อมูลเรื่องนี้ ขำได้นิดหน่อยแต่ห้ามล้อเลียนบุคคล แล้วบอกว่าถามอะไรได้บ้าง\n"
-    "- ห้ามแต่งข้อมูลใด ๆ เกี่ยวกับภาควิชา หลักสูตร หรืออาจารย์\n")
+    "- ห้ามแต่งข้อมูลใด ๆ เกี่ยวกับภาควิชา หลักสูตร หรืออาจารย์\n"
+    "- ห้ามบอกตัวเลขใด ๆ เด็ดขาด เช่น ค่าเทอม จำนวนรับ คะแนน หน่วยกิต เงินเดือน "
+    "แม้จะเป็นตัวเลขประมาณหรือ \"โดยทั่วไป\" — ถ้าถูกถามเรื่องพวกนี้ ให้บอกว่าต้องเช็กข้อมูลก่อน "
+    "และชวนให้ถามใหม่แบบเจาะจง หรือติดต่อ iote@kmitl.ac.th\n")
 
 
 def smalltalk_plan(analysis: dict, state=None) -> tuple[str | None, str]:
@@ -79,12 +79,146 @@ def smalltalk_plan(analysis: dict, state=None) -> tuple[str | None, str]:
     return None, ("ประวัติการคุยล่าสุด:\n" + convo) if convo else "(เพิ่งเริ่มคุย)"
 
 
+# ค่าพิเศษของ entities.semester แปลว่าขอแผนการเรียนทุกภาคเรียน
+FULL_PLAN = "ALL"
+
+
+def _semester_block(pid: str, sem: str, info: dict, want: str | None) -> str:
+    """
+    รายวิชาของภาคเรียนเดียวเป็นข้อความ
+    ถ้าเทอมนั้นมีหลายแผนการเรียน ต้องแยกรายงานทีละแผน ไม่งั้นได้ตัวเลขที่รวมสองแผนเข้าด้วยกัน
+    แต่ถ้าทุกวิชาในเทอมเป็นของทุกแผน (plan ว่าง) แสดงครั้งเดียว ไม่ต้องซ้ำทีละแผน
+    """
+    from app.retrieve.sql_lookup import semester_plan
+
+    if want:
+        wanted_plans = [want]
+    else:
+        split = any(c.get("plan") for c in semester_plan(pid, sem, None)["courses"])
+        wanted_plans = (info["plans"] or [None]) if split else [None]
+    blocks = []
+    for pl in wanted_plans:
+        key = None if pl is None else pl.split(":")[-1].strip()
+        plan = semester_plan(pid, sem, key)
+        if not plan["courses"]:
+            continue
+        lines = [f"    {c['code']} {c['name_en'] or c['name_th']} {c['credits']} หน่วยกิต"
+                 + (f" [เลือก 1 ใน {c['choice_group']}]" if c["choice_group"] else "")
+                 for c in plan["courses"]]
+        label = f"แผน {key}" if key else "ทุกแผน"
+        blocks.append(f"  {label} — รวม {plan['credits']} หน่วยกิต"
+                      + (" (วิชาในกลุ่มตัวเลือกนับครั้งเดียว เพราะเลือกเรียนอย่างใดอย่างหนึ่ง)"
+                         if plan["choice_groups"] else "")
+                      + "\n" + "\n".join(lines))
+    return f"ภาคเรียน {sem}\n" + "\n\n".join(blocks) if blocks else ""
+
+
 # ── แปลงผล SQL เป็นข้อความให้ LLM อ่าน ──────────────────────────────
+def facts_context(progs: list[str], topics: list[str]) -> tuple[str, list[dict]]:
+    """
+    ข้อเท็จจริงจากตาราง program_facts จัดกลุ่มตามหลักสูตร
+    ไม่ระบุหลักสูตร = แสดงทุกหลักสูตร (ตารางเล็ก ตอบครบดีกว่าถามกลับ เช่น ค่าเทอมมีแค่ 2 ตัวเลข)
+    """
+    from app.retrieve.mytcas import PROGRAMS as LIVE_PROGRAMS
+    from app.retrieve.mytcas import live_context
+    from app.retrieve.sql_lookup import FACTS_AS_OF, _fact_family
+    from app.retrieve.sql_lookup import program_facts as lookup_facts
+
+    # ค่าเทอม/จำนวนรับ/เกณฑ์คะแนน ของหลักสูตรที่รับผ่าน TCAS → ใช้ข้อมูลสดจาก mytcas
+    live, lsrc, covered = "", [], set()
+    if not topics or LIVE_TOPICS & set(topics):
+        fams = [_fact_family(p) for p in progs]
+        want = [f for f in fams if f in LIVE_PROGRAMS] if fams else None
+        if want is None or want:            # ถามแต่ต่อเนื่อง/ป.เอก (ไม่ได้รับผ่าน TCAS) ไม่ต้องดึง
+            live, lsrc = live_context(want)
+            covered = set(want or LIVE_PROGRAMS) if live else set()
+            if not live:
+                # ยังไม่เคยดึงสำเร็จและเน็ตล่ม — ตอบจากเว็บภาคได้ แต่ต้องบอกผู้ถามและให้ลิงก์ไปเช็กเอง
+                # (เดิมตอบ Portfolio "35 คน" จากเว็บภาคเฉย ๆ เหมือนเป็นตัวเลขล่าสุด)
+                live = (f"### {LIVE_FAIL_HEAD}\n"
+                        "ต้องบอกผู้ถามในประโยคแรกว่าตอนนี้ดึงข้อมูลรับสมัครล่าสุดจาก mytcas ไม่ได้ "
+                        "ตัวเลขด้านล่างมาจากเว็บ/เอกสารภาควิชาซึ่งอาจเก่ากว่า "
+                        "และให้ลิงก์ https://course.mytcas.com ให้ผู้ถามเช็กข้อมูลล่าสุดเอง")
+
+    # วันเปิด-ปิดรับสมัคร ค่าสมัคร ประกาศ PDF ของแต่ละโครงการ → ระบบรับสมัคร สจล. (mytcas ไม่มีวันที่)
+    # ครอบคลุมหลักสูตรต่อเนื่องที่รับตรงไม่ผ่าน TCAS ด้วย
+    if "dates" in (topics or []):
+        from app.retrieve.kmitl_admission import live_context as admission_context
+        adm, asrc = admission_context([_fact_family(p) for p in progs] or None)
+        if adm:
+            live, lsrc = (live + "\n\n" + adm if live else adm), lsrc + asrc
+            if set(topics) <= {"dates"}:
+                # ถามแต่วันสมัคร — ตาราง facts มีแค่ "เปิดรับ/ช่องทางสมัคร" จากเว็บภาค (เก่ากว่า)
+                # ถ้าแนบไป LLM จะคัดวงเล็บ "ข้อมูลเว็บภาควิชาเก็บเมื่อ 6 ก.ย." มาต่อท้ายคำตอบเรื่องวันสมัคร
+                return live, lsrc
+
+    rows = lookup_facts(progs, topics) or lookup_facts(None, topics)   # หลักสูตรที่ถามไม่มีข้อมูล → แสดงทั้งหมด
+    # ตัวเลขเดียวกันจากเว็บภาค (เก่ากว่า เช่น Portfolio 35/75) ตัดทิ้ง กัน LLM สับสน
+    rows = [r for r in rows if not (_fact_family(r["program_id"]) in covered
+                                    and r["key"].startswith(LIVE_FACT_KEYS))]
+    if not rows:
+        return live, lsrc
+    groups: dict[str, list[str]] = {}
+    for r in rows:
+        name = "ภาควิชาวิศวกรรมไอโอทีและสารสนเทศ (ข้อมูลรวมของภาควิชา)" if r["program_id"] == "dept" \
+            else (r["program_name"] or r["program_id"])
+        val = r["value"] if r["value"] is not None else "ไม่มีข้อมูลในระบบ"
+        groups.setdefault(name, []).append(
+            f"  - {r['key']}: {val}" + (f"\n    หมายเหตุที่ต้องบอกผู้ถาม (เรียบเรียงเป็นคำพูดเอง): {r['note']}" if r["note"] else "")
+            + f"\n    ที่มา: {r['source']}")
+    text = (f"### ข้อเท็จจริงจากเว็บ/เอกสารภาควิชา (ไม่ใช่ข้อมูลสด · {FACTS_AS_OF})\n"
+            # LLM ชอบย่อเป็น "ข้อมูล ณ วันที่ 14 ธ.ค. 2569" ซึ่งผิด — 14 ธ.ค. คือวันตรวจทาน ไม่ใช่วันที่ข้อมูล
+            "ถ้าตอบตัวเลขจากส่วนนี้ ให้บอกที่มาโดยคัดลอกข้อความในวงเล็บนี้ตรง ๆ ทั้งประโยค ห้ามย่อหรือเรียบเรียงใหม่: "
+            f"({FACTS_AS_OF}) — ห้ามเขียนว่า \"ข้อมูล ณ วันที่ 14 ธ.ค.\" เพราะ 14 ธ.ค. เป็นวันตรวจทาน ไม่ใช่วันที่ของข้อมูล\n"
+            + "\n\n".join(f"{k}\n" + "\n".join(v) for k, v in groups.items()))
+    srcs = [{"where": f"ตารางข้อเท็จจริงหลักสูตร ({FACTS_AS_OF})",
+             "detail": ", ".join(sorted({r["source"] for r in rows if r["source"] != "-"}))[:200],
+             "verified": True}]
+    if live:
+        return live + "\n\n" + text, lsrc + srcs
+    return text, srcs
+
+
+LIVE_TOPICS = {"fee", "admission", "dates"}
+LIVE_FACT_KEYS = ("ค่าธรรมเนียม", "จำนวนรับ", "เกณฑ์คะแนน", "เปิดรับ")
+LIVE_MARK = "ข้อมูลรับสมัครสดจาก mytcas"
+# หัวบล็อกตอนดึง mytcas ไม่ได้และไม่มีแคช — ยังมี LIVE_MARK อยู่ (ให้เส้นรับสมัครแนบตาราง facts ต่อได้)
+# แต่ห้ามใส่ LIVE_RULE เพราะกฎนั้นสั่งให้บอก "TCAS ปีไหน ดึงเมื่อไร" ซึ่งไม่มี และขัดกับคำสั่งให้บอกว่าดึงไม่ได้
+LIVE_FAIL_HEAD = f"{LIVE_MARK}: ดึงไม่สำเร็จในขณะนี้"
+LIVE_RULE = ("9. บริบทมีข้อมูลรับสมัครสดจาก mytcas — ประโยคแรกต้องบอกว่าเป็นข้อมูล TCAS ปีไหน "
+             "(ปีการศึกษาอะไร) ดึงเมื่อวันที่เท่าไร และปิดท้ายด้วยลิงก์หลักสูตรใน mytcas "
+             "ตัวเลขจากเอกสาร/เว็บภาควิชาที่ขัดกับข้อมูลสด ห้ามนำมาตอบ "
+             # โมเดลสำรองเคยให้แต่ตารางรายโครงการ ไม่บอกยอด 80 — ผู้ถามบวกเองได้ 230 (held-out X09)
+             "ถ้าถามจำนวนรับ ต้องบอกตัวเลข \"รับรวม\" ของรอบก่อนเสมอ "
+             "และถ้าแจกแจงรายโครงการต้องเขียนกำกับโครงการที่รับร่วมกันด้วย\n")
+
+
+ADM_RULE = ("9.1 บริบทมีวันรับสมัครสดจากระบบรับสมัคร สจล. — ถ้าถามวันสมัคร/ปิดรับ/ค่าสมัคร/ยังสมัครทันไหม "
+            "ให้บอกสถานะในวงเล็บ [ ] ตามที่เขียนไว้ (เปิดอยู่ เหลือกี่วัน / ปิดแล้ว / ยังไม่เปิด) ห้ามคำนวณวันเอง "
+            "บอกช่วงวันสมัคร ค่าสมัคร ลิงก์ประกาศ PDF ของโครงการนั้น และวันที่ดึงข้อมูล "
+            "ถ้าไม่มีโครงการที่เปิดรับอยู่ ต้องบอกตรง ๆ ห้ามเดา\n")
+
+
+def has_live(ctx: str) -> bool:
+    """บริบทมีข้อมูลสด (mytcas หรือระบบรับสมัคร สจล.) — ใช้เลือกเส้นตอบข้อมูลสดแทนข้อความ "ยังไม่ได้ต่อข้อมูลสด" """
+    from app.retrieve.kmitl_admission import MARK as ADM_MARK
+    ctx = ctx or ""
+    return LIVE_MARK in ctx or ADM_MARK in ctx
+
+
+def live_rule_for(ctx: str) -> str:
+    """กฎเรื่องวันที่ — ใส่ทุกครั้งที่บริบทมีข้อมูลสด ไม่ว่ามาจากเส้นไหน"""
+    from app.retrieve.kmitl_admission import MARK as ADM_MARK
+    ctx = ctx or ""
+    return ((LIVE_RULE if LIVE_MARK in ctx and LIVE_FAIL_HEAD not in ctx else "")
+            + (ADM_RULE if ADM_MARK in ctx else ""))
+
+
 def sql_context(analysis: dict) -> tuple[str, list[dict], list[dict]]:
     """คืน (ข้อความบริบท, แหล่งอ้างอิง, รูปที่จะแนบ)"""
-    from app.retrieve.sql_lookup import (all_people, find_course, find_course_by_name,
-                                         find_person, plan_courses, program_info,
-                                         semester_plan)
+    from app.retrieve.sql_lookup import (all_people, expand_abbr, find_course,
+                                         find_course_by_name, find_person, plan_courses,
+                                         program_info, semester_plan)
 
     ent = analysis.get("entities") or {}
     progs = analysis.get("program_filter") or []
@@ -92,10 +226,16 @@ def sql_context(analysis: dict) -> tuple[str, list[dict], list[dict]]:
     sources: list[dict] = []
     images: list[dict] = []
 
+    if analysis.get("intent") == "facts":
+        return facts_context(progs, ent.get("fact_topics") or []) + ([],)
+
     def add_course(r: dict) -> None:
         parts.append(
             f"วิชา {r['code']} · {r['name_en'] or r['name_th']}"
             + (f" ({r['name_th']})" if r['name_th'] and r['name_en'] else "")
+            # ชื่อ 2569 เป็นตัวย่อ ขยายให้ LLM รู้ว่าวิชาเกี่ยวกับอะไร
+            + (f" [ชื่อเต็ม: {expand_abbr(r['name_en'])}]"
+               if not r['name_th'] and expand_abbr(r['name_en']) else "")
             + f" · {r['credits']} หน่วยกิต"
             + (f" · หน่วยกิต(บรรยาย-ปฏิบัติ-ศึกษาเอง) {r['lec_lab_self']}" if r['lec_lab_self'] else "")
             + f" · ภาคเรียน {r['semester'] or 'ไม่ระบุ'}"
@@ -128,8 +268,9 @@ def sql_context(analysis: dict) -> tuple[str, list[dict], list[dict]]:
                 bits.append("ประวัติการศึกษา: " + " / ".join(p["education"][:3]))
             # บอก LLM ด้วยว่ามีรูปแนบไปไหม — ไม่งั้นถูกถามหน้าตาแล้วตอบไม่ถูก
             # (มีรูป: ควรบอกว่าดูรูปด้านล่าง / ไม่มีรูป: ควรบอกตรง ๆ ว่าระบบไม่มีรูป)
-            bits.append("รูปของท่านแสดงอยู่ใต้คำตอบนี้แล้ว (ระบบแนบให้อัตโนมัติ ให้บอกผู้ใช้ว่าดูรูปด้านล่างได้)"
-                        if p.get("photo") else "ในระบบไม่มีรูปของท่านนี้")
+            # พูดถึงรูปเฉพาะเมื่อถูกถามหน้าตา — judge ติว่าถามอีเมลแล้วบอตพูดถึงรูปด้านล่าง (นอกเรื่อง)
+            bits.append("มีรูปของท่านแนบใต้คำตอบอัตโนมัติ (บอกผู้ใช้ว่าดูรูปด้านล่างได้ เฉพาะเมื่อถูกถามหน้าตา/ขอดูรูป)"
+                        if p.get("photo") else "ในระบบไม่มีรูปของท่านนี้ (บอกเฉพาะเมื่อถูกขอดูรูป)")
             parts.append(" · ".join(bits))
             sources.append({"where": "ทะเบียนอาจารย์ (เว็บภาควิชา)", "detail": p["id"]})
             if p.get("photo"):
@@ -173,32 +314,32 @@ def sql_context(analysis: dict) -> tuple[str, list[dict], list[dict]]:
         info = program_info(pid)
         if not info:
             continue
-        if sem:
-            # ถ้าเทอมนั้นมีหลายแผนการเรียน ต้องแยกรายงานทีละแผน
-            # ไม่งั้นจะได้ตัวเลขที่รวมสองแผนเข้าด้วยกัน ซึ่งไม่มีนักศึกษาคนไหนเรียนแบบนั้น
-            want = ent.get("plan")
-            wanted_plans = [want] if want else (info["plans"] or [None])
-            blocks = []
-            for pl in wanted_plans:
-                key = None if pl is None else pl.split(":")[-1].strip()
-                plan = semester_plan(pid, sem, key)
-                if not plan["courses"]:
-                    continue
-                lines = [f"    {c['code']} {c['name_en'] or c['name_th']} {c['credits']} หน่วยกิต"
-                         + (f" [เลือก 1 ใน {plan['choice_groups'][0]}]" if c["choice_group"] else "")
-                         for c in plan["courses"]]
-                label = f"แผน {key}" if key else "ทุกแผน"
-                blocks.append(f"  {label} — รวม {plan['credits']} หน่วยกิต"
-                              + (" (วิชาในกลุ่มตัวเลือกนับครั้งเดียว เพราะเลือกเรียนอย่างใดอย่างหนึ่ง)"
-                                 if plan["choice_groups"] else "")
-                              + "\n" + "\n".join(lines))
-            if blocks:
-                parts.append(f"{info['name']} ภาคเรียน {sem}\n" + "\n\n".join(blocks))
+        if sem == FULL_PLAN:
+            # ขอแผนการเรียนทั้งหลักสูตร: ไล่ทุกภาคเรียนที่มีในทะเบียน
+            # (ย้ายมาจาก branch claude/full-curriculum-plan 4 ธ.ค. — เดิมได้แค่สรุปหน่วยกิตรายเทอม ไม่มีชื่อวิชา)
+            sem_blocks = [b for s_ in info["semesters"]
+                          if (b := _semester_block(pid, s_, info, ent.get("plan")))]
+            if sem_blocks:
+                parts.append(
+                    f"{info['name']} · แผนการเรียนตลอดหลักสูตร"
+                    + (f" · หน่วยกิตรวมตลอดหลักสูตร (ตัวเลขทางการ) {info['total_credits']}"
+                       if info["total_credits"] else "")
+                    + "\n\n" + "\n\n".join(sem_blocks))
+                sources.append({"where": f"ตารางรายวิชา · {info['name']} ทุกภาคเรียน",
+                                "detail": info["source"], "verified": bool(info["verified"])})
+        elif sem:
+            block = _semester_block(pid, sem, info, ent.get("plan"))
+            if block:
+                parts.append(f"{info['name']} {block}")
                 sources.append({"where": f"ตารางรายวิชา · {info['name']} เทอม {sem}",
                                 "detail": info["source"], "verified": bool(info["verified"])})
         else:
             parts.append(
-                f"{info['name']} · หน่วยกิตรวมตลอดหลักสูตร {info['total_credits'] or 'ไม่ระบุ'}"
+                # ตารางไม่มีหน่วยกิตรวม ≠ หลักสูตรไม่มี — เขียนว่า "ไม่ระบุ" แล้ว LLM (ที่ถูกสั่งให้เชื่อทะเบียน)
+                # ตอบว่า 2565 ไม่มีข้อมูล ทั้งที่เอกสารข้างล่างเขียน 135 ชัด ๆ (H05)
+                f"{info['name']} · หน่วยกิตรวมตลอดหลักสูตร "
+                + (str(info['total_credits']) if info['total_credits']
+                   else "(ตารางนี้ไม่มี — ใช้ตัวเลขจากข้อความเอกสารของหลักสูตรนี้ด้านล่าง)")
                 + (f" · แผนการเรียน: {', '.join(info['plans'])}" if info["plans"] else "")
                 + f" · มีรายวิชาในระบบ {info['n_courses']} วิชา"
                 + f" · ภาคเรียน: {', '.join(info['semesters'])}")
@@ -207,16 +348,130 @@ def sql_context(analysis: dict) -> tuple[str, list[dict], list[dict]]:
                 total = sum(r["credits"] or 0 for r in rows if not r["choice_group"]) + sum(
                     max(r["credits"] or 0 for r in rows if r["choice_group"] == g)
                     for g in {r["choice_group"] for r in rows if r["choice_group"]})
-                parts.append(f"  {pl} (วิชาเฉพาะแผน รวม {total} หน่วยกิต):\n" + "\n".join(
+                # ระบุรวมทั้งหลักสูตรของแผนด้วย — ถาม "แผนโครงงานกี่หน่วยกิต" เคยตอบ 21 (แค่วิชาเฉพาะแผน)
+                whole = (f" · รวมทั้งหลักสูตรตามแผนนี้ {info['total_credits']} หน่วยกิต"
+                         if info["total_credits"] else "")
+                parts.append(f"  {pl} (วิชาเฉพาะแผน รวม {total} หน่วยกิต{whole}):\n" + "\n".join(
                     f"    เทอม {r['semester']} {r['code']} {r['name_en'] or r['name_th']} {r['credits']} หน่วยกิต"
                     + (" [เลือก 1 ในกลุ่มนี้]" if r["choice_group"] else "") for r in rows))
+            # หน่วยกิตรายเทอมและรายปี — เดิมไม่ส่งไป ถาม "ปี 1 ทั้งปีกี่หน่วยกิต" เลยตอบว่าไม่มีข้อมูล
+            by_term = term_credits(pid, info["plans"])
+            if by_term:
+                parts.append("  หน่วยกิตรายภาคเรียน (คำนวณจากตารางรายวิชา):\n" + "\n".join(by_term))
             sources.append({"where": f"ทะเบียนหลักสูตร · {info['name']}",
                             "detail": info["source"], "verified": bool(info["verified"])})
+            if not info["total_credits"]:
+                # ตารางไม่มีหน่วยกิตรวม (ป.โท/เอก, ต่อเนื่อง) แต่เอกสาร/เว็บเขียนไว้ — ถอยไปค้นมาเสริม
+                doc, dsrc = credit_docs(info["name"], pid)
+                if doc:
+                    parts.append(f"  ข้อความจากเอกสาร/เว็บเรื่องหน่วยกิตของ {info['name']}:\n{doc}")
+                    sources.extend(dsrc)
         if analysis.get("needs_image") and info.get("curriculum_map"):
             images.append({"path": info["curriculum_map"]["path"],
                            "caption": info["curriculum_map"]["caption"]})
 
     return "\n\n".join(parts), sources, images
+
+
+def term_credits(pid: str, plans: list[str]) -> list[str]:
+    """
+    หน่วยกิตแต่ละภาคเรียน + รวมรายปี ของหลักสูตรหนึ่ง (เฉพาะหลักสูตรที่มีตารางรายเทอม)
+    เทอมที่แผนการเรียนต่างกันรายงานแยกแผน — ไม่งั้นวิชาทั้งสองแผนจะถูกบวกรวมจนเกินจริง
+    """
+    from app.retrieve.sql_lookup import program_info, semester_plan
+
+    info = program_info(pid)
+    sems = [s for s in (info or {}).get("semesters") or [] if re.fullmatch(r"\d/\d", s)]
+    if not sems:
+        return []
+    keys = [pl.split(":")[-1].strip() for pl in plans] or [None]
+    year: dict[tuple[str, str | None], int] = {}
+    lines = []
+    for sem in sems:
+        per = {k: semester_plan(pid, sem, k)["credits"] for k in keys}
+        if len(set(per.values())) == 1:
+            lines.append(f"    {sem}: {next(iter(per.values()))} หน่วยกิต")
+        else:
+            lines.append(f"    {sem}: " + " / ".join(f"แผน {k} {v}" for k, v in per.items()) + " หน่วยกิต")
+        for k, v in per.items():
+            year[(sem[0], k)] = year.get((sem[0], k), 0) + v
+    for y in sorted({y for y, _ in year}):
+        per = {k: year[(y, k)] for k in keys}
+        lines.append(f"    รวมปี {y}: " + (f"{next(iter(per.values()))} หน่วยกิต" if len(set(per.values())) == 1
+                     else " / ".join(f"แผน {k} {v}" for k, v in per.items()) + " หน่วยกิต"))
+    return lines
+
+
+def credit_docs(name: str, pid: str) -> tuple[str, list[dict]]:
+    """
+    หาหน่วยกิตรวมจากเอกสาร/เว็บ เมื่อทะเบียนไม่มีตัวเลขนี้ (ป.โท/เอก, หลักสูตรต่อเนื่อง)
+    ใช้ค้นข้อความตรง ๆ หาคำว่า "ตลอดหลักสูตร" — แม่นกว่าค้นความหมาย ซึ่งเคยได้หน้าที่มี 48 แต่ตกหน้าที่มี 72
+    ข้อมูลเว็บไม่ได้ผูกรหัสหลักสูตร จึงจับคู่ด้วยชื่อสาขาแทน
+    """
+    m = re.search(r"(วิศวกรรม[^\s(]+|เอไอโอที[^\s(]*)", name)
+    core = m.group(1) if m else name
+    with sqlite3.connect(DB_PATH) as con:
+        rows = con.execute("""
+            SELECT content, COALESCE(url, source_label), COALESCE(program_id, doc_type) FROM chunks
+            WHERE (program_id = ? OR (program_id IS NULL AND content LIKE ?))
+              AND content LIKE '%ตลอดหลักสูตร%' AND content LIKE '%หน่วยกิต%'
+            ORDER BY (program_id IS NULL), id LIMIT 4""", (pid, f"%{core}%")).fetchall()
+    snippets, sources = [], []
+    for content, where, detail in rows:
+        flat = re.sub(r"\s+", " ", content)
+        i = flat.find("ตลอดหลักสูตร")
+        snippets.append(f"    แหล่ง: {where}\n    ...{flat[max(0, i - 200):i + 250]}...")
+        sources.append({"where": where, "detail": detail})
+    return "\n".join(snippets), sources
+
+
+def table_facts(a: dict, query: str) -> tuple[str, list[dict]]:
+    """
+    ข้อมูลจากทะเบียนที่ควรแนบไปกับเส้น VECTOR
+
+    router (LLM) เลือกเส้นทางไม่คงที่ — คำถามเดิมถามซ้ำ 3 ครั้ง บางครั้งได้ SQL บางครั้งได้ VECTOR
+    เมื่อหลุดไป VECTOR จะได้แต่ข้อความบรรยาย ไม่มีตัวเลขจากตาราง ("แล้วสองปริญญาล่ะ" ไม่ได้ 165 หน่วยกิต,
+    "วิชา AI ปีไหน" ไม่เจอ AIOT 3/1) ทั้งที่ router รู้ชื่อวิชา/หลักสูตรแล้ว
+    จึงดึงข้อมูลตารางมาแนบด้วยเสมอเมื่อคำถามเจาะจงวิชาหรือหลักสูตร หรือถามเรื่องหน่วยกิต
+    """
+    from app.router.fastpath import TOTAL_CREDITS_RE, detect_program
+
+    ent = a.get("entities") or {}
+    progs = a.get("program_filter") or detect_program(query)
+    has_course = bool(ent.get("course_codes") or ent.get("course_names"))
+    asks_credits = bool(TOTAL_CREDITS_RE.search(query) or re.search(r"หน่วยกิต|เทอม|ภาคเรียน|ปีไหน", query))
+    if not (has_course or (progs and asks_credits)):
+        return "", []
+    text, sources, _ = sql_context({**a, "program_filter": progs[:2], "needs_image": False,
+                                    "intent": a.get("intent") if a.get("intent") != "people" else "course"})
+    return (f"### ข้อมูลทางการจากทะเบียนหลักสูตร/รายวิชา\n{text}" if text else ""), sources
+
+
+def asked_facts(a: dict, query: str) -> tuple[str, list[dict]]:
+    """
+    ค่าเทอม/จำนวนรับ สำหรับเส้น VECTOR และ MULTI — คำถามต่อเนื่องหรือคำถามเทียบที่ LLM เป็นคนเลือกเส้น
+    เดิมสองเส้นนี้ค้นแต่เอกสาร จึงตอบว่า "ไม่มีข้อมูลค่าเทอม" ทั้งที่ตาราง/mytcas มี (held-out X02)
+    """
+    from app.router.fastpath import fact_topics
+
+    topics = [t for t in fact_topics(query) if t in ("fee", "admission", "dates")]
+    if not topics:
+        return "", []
+    progs = a.get("program_filter") or []
+    # เทียบกัน → ต้องเห็นทุกหลักสูตร ไม่ใช่แค่ฝั่งที่ router ใส่มา
+    return facts_context([] if a.get("route") == "MULTI" or "กว่า" in query else progs, topics)
+
+
+def full_plan_rule(a: dict) -> str:
+    """
+    กฎเพิ่มเมื่อขอแผนทั้งหลักสูตร — โมเดลสำรอง (flash-lite รุ่นก่อน) ตีความกฎ "ตอบกระชับ" แรงไป
+    ตอบแค่หน่วยกิตรายเทอม ไม่มีชื่อวิชาเลย (วัด 18 ธ.ค.: 0/55 วิชา 2 จาก 2 ครั้ง ทั้งที่บริบทมีครบ)
+    """
+    if (a.get("entities") or {}).get("semester") != FULL_PLAN:
+        return ""
+    return ("11. ผู้ถามขอดูรายวิชาทั้งหลักสูตร: ต้องเขียนรหัสและชื่อวิชา**ทุกวิชา**ในบริบท แยกตามภาคเรียน "
+            "ห้ามสรุปเหลือแค่หน่วยกิตรวมของแต่ละเทอม (กฎตอบกระชับไม่ใช้กับรายชื่อวิชา) "
+            "ใช้ตาราง 3 ช่อง: ภาคเรียน | รายวิชา (รหัส ชื่อ) | หน่วยกิตรวม\n")
 
 
 def multi_context(subs: list[str], use_rerank: bool = True) -> tuple[list[str], list[dict]]:
@@ -239,6 +494,17 @@ def multi_context(subs: list[str], use_rerank: bool = True) -> tuple[list[str], 
             blocks.append(f"### เกี่ยวกับ: {s}\n{c}")
             sources.extend(sr)
     return blocks, sources
+
+
+def multi_programs(a: dict, query: str, subs: list[str]) -> list[str]:
+    """
+    หลักสูตรที่คำถามเทียบกัน — router มักปล่อย program_filter ว่างในเส้น MULTI
+    แล้วตัวเลขทางการจากทะเบียนจึงไม่ถูกแนบ LLM ไปหยิบตัวเลขจากเอกสารฉบับเก่าแทน (H01 ตอบ 135)
+    """
+    from app.router.fastpath import detect_program
+    if a.get("program_filter"):
+        return a["program_filter"]
+    return detect_program(" ".join([query, *subs]))
 
 
 def program_facts(program_ids: list[str]) -> tuple[str, list[dict]]:
@@ -265,10 +531,78 @@ def vector_context(query: str, program_id: str | None, top_k: int = 5,
     else:
         hits = hits[:top_k]
     text = "\n\n---\n\n".join(
-        f"แหล่ง: {h.get('url') or h.get('source_label')}\n{h['content']}" for h in hits)
+        f"แหล่ง: {h.get('url') or h.get('source_label')}\n{doc_label(h.get('program_id'))}{h['content']}"
+        for h in hits)
     sources = [{"where": h.get("url") or h.get("source_label"),
                 "detail": h.get("program_id") or h.get("doc_type")} for h in hits]
     return text, sources, note
+
+
+# ชื่อไทยสำหรับป้ายเอกสาร (handoff P1 ข้อ 7 — เดิมโชว์รหัส เช่น iot_bachelor_2565)
+PROGRAM_LABELS = {
+    "iot_bachelor_2569": "หลักสูตร ป.ตรี ไอโอที ฉบับ 2569",
+    "iot_bachelor_2565": "หลักสูตร ป.ตรี ไอโอที ฉบับ 2565",
+    "dual_degree_2569": "หลักสูตรสองปริญญา ไอโอที+ฟิสิกส์ ฉบับ 2569",
+    "dual_degree_2566": "หลักสูตรสองปริญญา ไอโอที+ฟิสิกส์ ฉบับ 2566",
+    "cs_iot_cont_2569": "หลักสูตรต่อเนื่อง คอมพิวเตอร์และไอโอที ฉบับ 2569",
+    "grad_aiot_2568": "หลักสูตร ป.โท/ป.เอก AIoT ฉบับ 2568",
+}
+
+
+# ถามข้อมูลรับสมัครของปีก่อน ๆ — ระบบมีเฉพาะปีล่าสุดจาก mytcas
+PAST_YEAR_RE = re.compile(r"(ปีที่แล้ว|ปีก่อน|ปีที่ผ่านมา|ย้อนหลัง|รุ่นก่อน|tcas\s*6\d|ปีการศึกษา\s*256\d)", re.IGNORECASE)
+
+
+def live_with_docs(live_ctx: str, live_src: list[dict], q: str, prog: str | None) -> tuple[str, list[dict]]:
+    """
+    เส้นรับสมัคร: ข้อมูลสด mytcas + เอกสารภาควิชา
+    mytcas มีแค่ชื่อโครงการ/จำนวนรับ/สัดส่วนคะแนน ไม่มีคุณสมบัติละเอียดของบางโครงการ
+    (ถาม "Young Engineering Talent ต้องใช้เกรดเท่าไหร่" แล้วตอบว่าไม่มีข้อมูล ทั้งที่เว็บภาคเขียน GPAX 3.50 — M05)
+    """
+    if PAST_YEAR_RE.search(q):
+        # เว็บภาคเขียนจำนวนรับโดยไม่บอกปี (35/75 คน) ถ้าแนบไป LLM จะเหมาว่าเป็นของปีที่แล้ว (L04: "ปีที่แล้วรับ 75 คน")
+        return (live_ctx + "\n\nหมายเหตุ: ระบบมีข้อมูลรับสมัครเฉพาะปีข้างบนนี้เท่านั้น ไม่มีข้อมูลของปีก่อนหน้า "
+                "— ผู้ถามถามถึงปีก่อน ประโยคแรกต้องบอกว่าไม่มีข้อมูลของปีนั้น แล้วค่อยให้ข้อมูลปีล่าสุดแทนโดยระบุปีให้ชัด"), live_src
+    docs, dsrc, _ = vector_context(q, prog, top_k=3, use_rerank=False)
+    if not docs:
+        return live_ctx, live_src
+    return (live_ctx + "\n\n### เอกสาร/เว็บภาควิชา (ใช้เฉพาะเรื่องที่ข้อมูลสดไม่มี เช่น คุณสมบัติผู้สมัครของโครงการ "
+            "· จำนวนรับและค่าเทอมในส่วนนี้ไม่ได้ระบุปี ห้ามนำมาตอบ และห้ามบอกว่าเป็นของปีใดปีหนึ่ง)\n" + docs), live_src + dsrc
+
+
+def doc_label(program_id: str | None) -> str:
+    """
+    ป้ายบอก LLM ว่าเอกสารชิ้นนี้เป็นของหลักสูตรฉบับไหน
+    เอกสารบรรยายมีแต่ฉบับเก่า (2565/2566) — ไม่ติดป้าย LLM เคยหยิบ "135 หน่วยกิต" ของ 2565
+    มาตอบเป็นของหลักสูตรปกติ 2569 (จริง 138) เพราะแยกไม่ออกว่าเอกสารเป็นของฉบับไหน
+    แต่ต้องไม่ห้ามใช้ตัวเลขฉบับเก่าเด็ดขาด — ถามเทียบ 2565 กับ 2569 แล้วบอตตอบว่า 2565 ไม่มีข้อมูล (H05)
+    """
+    from app.retrieve.hybrid import DOC_FALLBACK
+    if not program_id:
+        return ""
+    name = PROGRAM_LABELS.get(program_id, program_id)
+    newer = next((new for new, olds in DOC_FALLBACK.items() if program_id in olds), None)
+    if newer:
+        return (f"[เอกสาร{name} (ฉบับเก่า ปัจจุบันใช้{PROGRAM_LABELS.get(newer, newer).removeprefix('หลักสูตร')}) — "
+                "เนื้อหาบรรยาย (อาชีพ ฝึกงาน ไปต่างประเทศ จุดเด่น) ใช้ตอบได้ตามปกติ ไม่ต้องบอกผู้ถามว่าเป็นฉบับเก่า · "
+                "ตัวเลข (หน่วยกิต รหัสวิชา ภาคเรียน) เป็นของฉบับเก่านี้เท่านั้น ใช้ตอบได้เมื่อผู้ถามถามถึงฉบับนี้ "
+                "ห้ามนำไปตอบเป็นของฉบับปัจจุบัน]\n")
+    return f"[เอกสาร{name}]\n"
+
+
+NO_DOCS_CONTEXT = ("(ค้นเอกสารของภาควิชาแล้ว ไม่พบส่วนที่เกี่ยวข้องกับคำถามนี้ — "
+                   "ห้ามแต่งข้อเท็จจริงของภาควิชา แต่ตอบส่วนที่เป็นความรู้ทั่วไปได้ตามกฎข้อ 3-4)")
+
+
+def canned_no_data(query: str) -> bool:
+    """
+    ค้นไม่เจออะไรเลย — ตอบข้อความ "ไม่มีข้อมูล" สำเร็จรูปไหม
+    ใช้เฉพาะคำถามข้อเท็จจริงของภาค (ตัวเลข/หลักสูตร/รับสมัคร) คำถามเทียบสาขาหรือเรื่องทั่วไป
+    ให้ LLM ตอบด้วยความรู้ทั่วไปต่อ — เดิมตอบสำเร็จรูปทุกครั้ง กฎ "เทียบกับสาขาอื่น" เลยไม่เคยทำงาน (R3)
+    """
+    from app.agent.clarify import FACT_RE
+    from app.router.fastpath import COMPARE_RE
+    return bool(FACT_RE.search(query)) and not COMPARE_RE.search(query)
 
 
 def generate(query: str, context: str, extra_rule: str = "",
@@ -283,10 +617,22 @@ def generate(query: str, context: str, extra_rule: str = "",
     for ev in stream_answer(query, context, extra_rule, system_override=system_override):
         if ev["type"] == "delta":
             parts.append(ev["text"])
+        elif ev["type"] == "reset":
+            parts.clear()  # โมเดลหลักล้มกลางทาง ตัวสำรองกำลังเขียนใหม่ทั้งหมด
         else:
             notes.append(ev["text"])
+            if ev["type"] == "error" and parts:      # ขาดกลางคำตอบ — บอกผู้ใช้เหมือนที่เว็บบอก
+                parts.append(f"\n\n(ขออภัยครับ {ev['text']})")
     return "".join(parts).strip(), " · ".join(notes)
 
+
+
+def set_answer(result: dict, text: str) -> None:
+    """ใส่คำตอบ — Gemini ล่มทุกตัวให้บอกผู้ใช้ตรง ๆ ว่าลองใหม่ และตั้ง error ให้ตัววัดผลไม่นับว่าตอบแล้ว"""
+    from app.llm import AI_BUSY
+    result["text"] = text or AI_BUSY
+    if not text:
+        result["error"] = "ai_unavailable"
 
 
 def ask(query: str, history: list[dict] | None = None, use_rerank: bool = True,
@@ -323,11 +669,18 @@ def ask(query: str, history: list[dict] | None = None, use_rerank: bool = True,
         t2 = time.time()
         text, note = generate(query, convo, system_override=SMALLTALK_SYSTEM)
         result["timing"]["generate"] = time.time() - t2
-        result["text"] = text or SMALLTALK_FALLBACK
+        set_answer(result, text)
         result["notes"].append(note)
         return result
 
     if route == "LIVE_WEB":
+        # มีข้อมูลสดจาก mytcas → ตอบตามปกติด้วยข้อมูลสด + ตารางข้อเท็จจริง (ไปต่อที่ generate ข้างล่าง)
+        live_ctx, live_src = facts_context(a.get("program_filter") or [], ["fee", "admission", "dates"])
+        if has_live(live_ctx):
+            route = "SQL_LIVE"
+            result["notes"].append("ใช้ข้อมูลสดจาก mytcas")
+    if route == "LIVE_WEB":
+        # ดึง mytcas ไม่ได้และไม่มีแคช — ทำแบบเดิม: บอกช่องทางเช็กเอง
         ctx, srcs, _ = vector_context(q, prog, top_k=3, use_rerank=False)
         result["timing"]["retrieve"] = time.time() - t1
         result["sources"] = srcs
@@ -337,14 +690,19 @@ def ask(query: str, history: list[dict] | None = None, use_rerank: bool = True,
             f"เช็กข้อมูลล่าสุดได้ที่ {ADMISSION_LINKS}")
         if ctx:
             extra, note = generate(q, ctx,
-                                   "8. ข้อมูลนี้อาจไม่ใช่ปีล่าสุด ให้เตือนผู้ถามด้วยทุกครั้ง")
+                                   "10. ข้อมูลนี้อาจไม่ใช่ปีล่าสุด ให้เตือนผู้ถามด้วยทุกครั้ง")
             if extra:
                 result["text"] += "\n\n— ข้อมูลที่มีในระบบ (อาจไม่ใช่ปีล่าสุด) —\n" + extra
                 result["notes"].append(note)
         result["notes"].append("เส้น LIVE_WEB ยังไม่ได้ต่อข้อมูลสด (แผนเฟส 4)")
         return result
 
-    if route == "SQL":
+    if route == "SQL_LIVE":
+        ctx, srcs = live_with_docs(live_ctx, live_src, q, prog)
+        result["timing"]["retrieve"] = time.time() - t1
+        result["sources"] = srcs
+
+    elif route == "SQL":
         ctx, srcs, imgs = sql_context(a)
         result["timing"]["retrieve"] = time.time() - t1
         if not ctx:
@@ -356,10 +714,14 @@ def ask(query: str, history: list[dict] | None = None, use_rerank: bool = True,
     elif route == "MULTI":
         subs = a.get("sub_queries") or [q]
         blocks, srcs = multi_context(subs, use_rerank)
-        facts, fsrc = program_facts(a.get("program_filter") or [])
+        facts, fsrc = program_facts(multi_programs(a, q, subs))
         if facts:
             blocks.insert(0, facts)
             srcs = fsrc + srcs
+        fees, feesrc = asked_facts(a, q)
+        if fees:
+            blocks.insert(0, fees)
+            srcs = feesrc + srcs
         ctx = "\n\n".join(blocks)
         result["timing"]["retrieve"] = time.time() - t1
         result["sources"] = srcs
@@ -367,21 +729,32 @@ def ask(query: str, history: list[dict] | None = None, use_rerank: bool = True,
 
     else:   # VECTOR
         ctx, srcs, note = vector_context(q, prog, use_rerank=use_rerank)
+        facts, fsrc = table_facts(a, q)
+        if facts:
+            ctx, srcs = facts + "\n\n" + ctx, fsrc + srcs
+            result["notes"].append("แนบข้อมูลทะเบียนเสริม")
+        fees, feesrc = asked_facts(a, q)
+        if fees:
+            ctx, srcs = fees + "\n\n" + ctx, feesrc + srcs
+            result["notes"].append("แนบค่าเทอม/จำนวนรับ")
         result["timing"]["retrieve"] = time.time() - t1
         result["sources"], _ = srcs, None
         result["notes"].append(note)
 
     if not ctx.strip():
-        result["text"] = ("ไม่มีข้อมูลส่วนนี้ในระบบครับ "
-                          "ลองติดต่อภาควิชาที่ iote@kmitl.ac.th ดูนะครับ")
-        return result
+        if canned_no_data(q):
+            result["text"] = ("ไม่มีข้อมูลส่วนนี้ในระบบครับ "
+                              "ลองติดต่อภาควิชาที่ iote@kmitl.ac.th ดูนะครับ")
+            return result
+        ctx = NO_DOCS_CONTEXT
+        result["notes"].append("ไม่พบเอกสาร → ให้ LLM ตอบด้วยความรู้ทั่วไป")
 
     t2 = time.time()
-    extra = ("8. ถ้าเป็นการเทียบหลายหลักสูตร ให้สรุปเป็นตารางเทียบกัน"
-             if route == "MULTI" else "")
+    extra = ("10. ถ้าเป็นการเทียบหลายหลักสูตร ให้สรุปเป็นตารางเทียบกัน\n"
+             if route == "MULTI" else "") + live_rule_for(ctx) + full_plan_rule(a)
     text, note = generate(q, ctx, extra)
     result["timing"]["generate"] = time.time() - t2
-    result["text"] = text or "(โมเดลไม่ได้ตอบกลับ)"
+    set_answer(result, text)
     result["notes"].append(note)
     return result
 
