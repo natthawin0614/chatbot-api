@@ -1,0 +1,41 @@
+{
+  "url": "http://127.0.0.1:8000",
+  "set": "prospective_set.json",
+  "summary": {
+    "overall": 100.0,
+    "full_pass": 1,
+    "n": 1,
+    "by_level": {
+      "ง่าย": 100.0
+    },
+    "by_kind": {
+      "lookup": 100.0
+    },
+    "hallucination_flags": [],
+    "errors": [],
+    "quota_hit": [],
+    "avg_seconds": 2.2,
+    "clarified": []
+  },
+  "results": [
+    {
+      "id": "E03",
+      "level": "ง่าย",
+      "kind": "lookup",
+      "q": "ค่าเทอมของหลักสูตรวิศวกรรมระบบไอโอทีและสารสนเทศเท่าไหร่",
+      "seconds": 2.2,
+      "route": "SQL",
+      "clarify": false,
+      "notes": [
+        "router: fastpath:ข้อเท็จจริง (fee)",
+        "gemini-3.5-flash-lite"
+      ],
+      "error": null,
+      "answer": "ข้อมูลการรับสมัคร TCAS70 (ปีการศึกษา 2570) จากระบบ mytcas ดึงข้อมูลเมื่อ 18 ธ.ค. 2569 ระบุค่าเทอมของหลักสูตร วศ.บ. วิศวกรรมไอโอทีและสารสนเทศ (ภาษาไทย ปกติ) อยู่ที่ 25,000 บาทต่อภาคการศึกษาครับ \n\nทั้งนี้ สามารถตรวจสอบรายละเอียดรอบการรับสมัครเพิ่มเติมได้ที่ https://course.mytcas.com/programs/10160101302601A ครับ มีคำถามเกี่ยวกับรอบการรับสมัครส่วนไหนเพิ่มเติมไหมครับ",
+      "source": "web: IoT System and Information — 25,000 บาท/ภาคการศึกษา",
+      "score": 1.0,
+      "missing": [],
+      "forbidden_found": []
+    }
+  ]
+}
