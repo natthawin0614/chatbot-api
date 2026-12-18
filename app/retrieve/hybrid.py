@@ -19,6 +19,7 @@ import re
 import sqlite3
 import sys
 import threading
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -67,7 +68,10 @@ def _load_unlocked() -> None:
     _model = SentenceTransformer(_model_name, device="cpu")
 
 
+@lru_cache(maxsize=256)
 def embed_query(text: str) -> np.ndarray:
+    # แคชไว้: คำถามเดียวกันถูกแปลงซ้ำ 2 รอบ (router หาวิชาที่ใกล้ + ค้นเอกสาร) รอบละ ~0.15 วิบน CPU
+    # ห้ามแก้ค่าในอาร์เรย์ที่ได้ไป เพราะเป็นตัวเดียวกับที่เก็บในแคช
     _load()
     # e5 ถูกเทรนมาให้เติมคำนำหน้าคนละแบบระหว่างคำถามกับเนื้อหา ถ้าไม่เติมคุณภาพตก
     if "e5" in _model_name.lower():

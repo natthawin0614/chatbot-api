@@ -252,6 +252,15 @@ def sql_context(analysis: dict) -> tuple[str, list[dict], list[dict]]:
     # ถามด้วยชื่อวิชา — เดิมค้นได้แค่รหัส ถามว่า "วิชา IoT Lab เรียนเทอมไหน" จึงหาไม่เจอ
     for cname in (ent.get("course_names") or [])[:3]:
         rows = find_course_by_name(cname)
+        if not rows:
+            # เทียบคำไม่เจอ ("วิชาเขียนโค้ด" ≠ "COMPUTER PROGRAMMING") → ใช้ชื่อที่ความหมายใกล้ที่สุด
+            # เอาอันดับ 1 และอันที่คะแนนห่างไม่เกิน 0.01 (เช่น "หุ่นยนต์" ได้ทั้ง MECHANICS กับ ROBOTICS
+            # ซึ่งคะแนนแทบเท่ากัน — ให้ LLM ตอบเลือกเองจากข้อมูลทั้งคู่)
+            from app.retrieve.course_match import candidates
+            cands = candidates(cname, k=3)
+            for name, _, s in cands:
+                if s >= cands[0][2] - 0.01:
+                    rows += find_course_by_name(name)
         if progs:   # ถ้ารู้หลักสูตรอยู่แล้ว ให้วิชาของหลักสูตรนั้นมาก่อน
             rows.sort(key=lambda r: r["program_id"] not in progs)
         for r in rows[:6]:

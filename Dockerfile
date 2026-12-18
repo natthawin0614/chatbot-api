@@ -31,6 +31,8 @@ RUN python -m pipeline.index.chunker \
 
 # 3) โค้ดเซิร์ฟเวอร์
 COPY app/ app/
+# เวกเตอร์ชื่อวิชา (ค้นวิชาตามความหมาย) — สร้างตอน build เซิร์ฟเวอร์จะได้ไม่ต้องสร้างตอนสตาร์ท
+RUN python -m app.retrieve.course_match "วิชาเขียนโค้ด"
 
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \

@@ -42,6 +42,9 @@ async def lifespan(_app: FastAPI):
     print("กำลังโหลดโมเดลค้นหา...")
     from app.retrieve.hybrid import _load
     _load()
+    # เวกเตอร์ชื่อวิชา (ครั้งแรกหลัง build ใหม่ใช้ ~10-20 วิ แล้วเก็บแคชที่ store/course_names.npz)
+    from app.retrieve.course_match import warm
+    warm()
     # สร้าง client ของ Gemini ไว้ก่อน คำถามแรกจะได้ไม่เสียเวลาเปิดการเชื่อมต่อ
     from app.llm import answer_client, fast_client
     fast_client()

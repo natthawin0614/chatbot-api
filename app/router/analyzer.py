@@ -200,7 +200,10 @@ def analyze(query: str, history: list[dict] | None = None,
         response_mime_type="application/json", response_schema=SCHEMA,
         automatic_function_calling={"disable": True},
     )
-    contents = f"{convo}คำถามล่าสุด: {query}"
+    # แนบวิชาที่ความหมายใกล้คำถาม (ค้นบนเครื่อง ~0.15 วิ) — ใส่ใน contents ไม่ใช่ system prompt
+    # เพื่อให้ system prompt คงที่ทุกครั้ง Gemini จะได้แคชไว้
+    from app.retrieve.course_match import router_hint
+    contents = f"{convo}{router_hint(query)}คำถามล่าสุด: {query}"
     try:
         if model_override:
             resp = client.models.generate_content(model=model, contents=contents, config=cfg)
