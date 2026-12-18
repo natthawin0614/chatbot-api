@@ -222,9 +222,18 @@ def get() -> dict | None:
         data = _mem
     if data is None:
         return refresh()                          # ยังไม่เคยมีเลย ต้องรอดึงครั้งแรก
+    if _age(data) > TTL * 3 and not _failed_recently(data) and not _refreshing.is_set():
+        # ไม่มีคนถามนาน (เช่น ข้ามคืน) — รอดึงใหม่ 1-3 วิ ดีกว่าตอบข้อมูลเก่าแล้วเตือนว่า "ดึงไม่สำเร็จ" ทั้งที่ยังไม่ได้ลอง
+        # เพิ่งดึงพลาดไป → ไม่ต้องให้ผู้ใช้รอ timeout ซ้ำทุกคำถาม
+        return refresh() or data
     if _age(data) > TTL:
         _refresh_bg()
     return data
+
+
+def _failed_recently(data: dict) -> bool:
+    at = (data.get("last_error") or {}).get("at")
+    return bool(at) and time.time() - datetime.fromisoformat(at).timestamp() < TTL
 
 
 def status() -> dict:
@@ -267,8 +276,9 @@ def live_context(families: list[str] | None = None) -> tuple[str, list[dict]]:
         "· โครงการที่ 'รับร่วมกัน' แชร์ที่นั่งชุดเดียว ยอดรวมของรอบจึงน้อยกว่าผลบวกรายโครงการ",
     ]
     if stale:
-        head.append(f"⚠️ ดึงข้อมูลใหม่ไม่สำเร็จ ข้อมูลนี้เป็นของวันที่ {thai_date(data['fetched_at'])} "
-                    "ต้องบอกผู้ถามว่าอาจไม่ใช่ล่าสุด")
+        # เขียนเป็นประโยคที่ผู้ใช้อ่านได้ — LLM (โดยเฉพาะตัวสำรอง) คัดลอกบรรทัดนี้ไปทั้งประโยค
+        head.append(f"หมายเหตุที่ต้องบอกผู้ถาม: ตอนนี้เชื่อมต่อ mytcas ไม่ได้ ข้อมูลนี้ดึงไว้เมื่อ "
+                    f"{thai_date(data['fetched_at'])} อาจไม่ใช่ล่าสุด")
     parts = ["\n".join(head)]
     for f in fams:
         p = data["programs"][f]
@@ -327,7 +337,36 @@ def _selftest() -> None:
         raise AssertionError("ควร raise FormatChanged")
     except FormatChanged:
         pass
-    print("selftest ผ่าน: เลือก TCAS71 เอง · รอบที่ยังไม่ประกาศ = None · รับร่วมกันนับครั้งเดียว · จับรูปแบบเปลี่ยนได้")
+    # 5. แคชเก่า: ต่อเน็ตได้ → ดึงใหม่ ไม่เตือน · ต่อไม่ได้ → ใช้ของเดิม + เตือน และไม่ลองซ้ำทุกคำถาม
+    global _mem, refresh
+    real_refresh, old_at = refresh, (datetime.now(TH) - timedelta(seconds=TTL * 4)).isoformat(timespec="seconds")
+    calls = []
+
+    def fake(ok: bool):
+        def run():
+            global _mem
+            calls.append(ok)
+            if ok:
+                _mem = {"fetched_at": datetime.now(TH).isoformat(timespec="seconds"), "programs": {"iot_bachelor": p}}
+                return _mem
+            _mem["last_error"] = {"at": datetime.now(TH).isoformat(timespec="seconds")}
+            return None
+        return run
+    try:
+        for ok in (True, False):
+            _mem, refresh = {"fetched_at": old_at, "programs": {"iot_bachelor": p}}, fake(ok)
+            text = live_context()[0]
+            assert ("เชื่อมต่อ mytcas ไม่ได้" in text) is (not ok), ok
+            if not ok:
+                n = len(calls)
+                assert _failed_recently(_mem)
+                _refreshing.set()                 # กันเธรดเบื้องหลังระหว่างทดสอบ
+                live_context()
+                assert len(calls) == n, "ต่อไม่ได้แล้วไม่ควรให้ผู้ใช้รอดึงซ้ำ"
+    finally:
+        _refreshing.clear()
+        refresh, _mem = real_refresh, None
+    print("selftest ผ่าน: เลือก TCAS71 เอง · รอบที่ยังไม่ประกาศ = None · รับร่วมกันนับครั้งเดียว · จับรูปแบบเปลี่ยนได้ · แคชเก่าดึงใหม่ก่อนตอบ")
 
 
 if __name__ == "__main__":
