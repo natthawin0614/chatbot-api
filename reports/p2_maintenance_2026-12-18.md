@@ -42,7 +42,7 @@ branch: `chore/p2-maintenance-2026-12-18` แตกจาก `fix/p1-quality-202
 
 **แนะนำ:** เมื่อ merge งานชุดนี้เข้า `main` แล้ว ลบ branch `claude/full-curriculum-plan` ได้ (ไม่ได้ลบเอง — ให้เจ้าของ repo ตัดสิน)
 
-## 2. P2.10 — เฝ้าดู mytcas (`app/retrieve/mytcas.py`, `66f397d` ก่อนหน้า)
+## 2. P2.10 — เฝ้าดู mytcas (`app/retrieve/mytcas.py`, `3f692c1`)
 
 | เรื่อง | ก่อน | หลัง |
 |---|---|---|
