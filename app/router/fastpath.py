@@ -76,20 +76,26 @@ COURSE_NAME_RE = re.compile(
 # ข้อเท็จจริงสั้น ๆ ที่มีตาราง program_facts ตอบได้ตรง ๆ — เดิมไปค้นเอกสารแล้วตัวเลขปนกัน
 # (ค่าเทอม 25,000 ของ ป.ตรีปกติ ปนกับ 40,000 ของสองปริญญา และ 72,500 ค่าใช้จ่ายต่อหัวของ ป.เอก)
 FACT_TOPIC_RES = {
-    "fee": re.compile(r"(ค่าเทอม|ค่าธรรมเนียม|ค่าเรียน|ค่าใช้จ่าย|เสียเงิน|กี่บาท|แพงไหม|แพงมั้ย|tuition|\bfee)",
+    "fee": re.compile(r"(ค่าเทอม|ค่าธรรมเนียม|ค่าเรียน|ค่าใช้จ่าย|เสียเงิน|กี่บาท|แพง|ถูกกว่า.{0,10}(บาท|เทอม)|tuition|\bfee)",
                       re.IGNORECASE),
     "admission": re.compile(r"(รับกี่คน|จำนวนรับ|รับทั้งหมด|รับสมัครกี่|เกณฑ์คะแนน|สัดส่วนคะแนน|ใช้คะแนน"
                             r"|ค่าน้ำหนัก|ใช้คะแนนอะไร|สมัครที่ไหน|สมัครยังไง|สมัครได้ที่"
                             # ข้อมูลรับสมัครรายปี → ตอบด้วยข้อมูลสดจาก mytcas (app/retrieve/mytcas.py)
                             r"|tcas|mytcas|portfolio|พอร์ต|โควตา|quota|รอบ\s*[1-4]|รอบไหน|กี่รอบ|เปิดรับ|รับสมัคร"
                             r"|โครงการรับ|รอบ\s*admission)", re.IGNORECASE),
+    # "เรียนกี่ปี ได้ปริญญาอะไร" — ตารางเล็ก แสดงทุกหลักสูตรได้ (เดิมรวมกับหน่วยกิตรวมแล้วถามกลับ)
+    "duration": re.compile(r"((เรียน|ใช้เวลา|หลักสูตร|จบใน|จบภายใน)\S{0,12}?\s*กี่ปี|(ได้|จบ).{0,12}ปริญญาอะไร|ได้วุฒิอะไร)"),
     "contact": re.compile(r"(อยู่ที่ไหน|อยู่ตรงไหน|อยู่ตึก|ตึกไหน|อาคารไหน|ชั้นไหน|ที่ตั้ง|ติดต่อ(?!สื่อสาร)|(?<!ไซ)เบอร์|โทรศัพท์|โทรหา|โทรไป|โทรถาม"
                           r"|อีเมลภาค|อีเมลของภาค|ไลน์|\bline\b|เฟซ|facebook|เพจ)", re.IGNORECASE),
 }
 
 
 def fact_topics(q: str) -> list[str]:
-    return [t for t, rx in FACT_TOPIC_RES.items() if rx.search(q)]
+    topics = [t for t, rx in FACT_TOPIC_RES.items() if rx.search(q)]
+    # ถามหน่วยกิตด้วย → ให้เส้นทะเบียนหลักสูตรตอบ (ตาราง facts ไม่มีหน่วยกิตของ ป.ตรีปกติ/สองปริญญา)
+    if "duration" in topics and "หน่วยกิต" in q:
+        topics.remove("duration")
+    return topics
 
 
 # "งานอะไร" เฉย ๆ กว้างเกิน จับ "ฝึกงานอะไรบ้าง" "ปี 3 ต้องทำงานอะไร" "โปรเจกต์ทำงานอะไรได้" ไปเส้นอาชีพ (R6)
@@ -228,12 +234,13 @@ def route(query: str) -> dict | None:
     # ค่าเทอม / จำนวนรับ / เกณฑ์คะแนน / ที่ตั้ง-ติดต่อ → ตาราง program_facts (ต้องมาก่อน LIVE_RE
     # ซึ่งจับ "รับกี่คน" แล้วส่งให้ LLM เดา) · ถามชื่ออาจารย์ เช่น "ติดต่ออาจารย์ปิติเขต" ไม่นับ
     topics = fact_topics(q)
+    # ถามเทียบ ("สองปริญญาแพงกว่าปกติมั้ย") → แสดงทุกหลักสูตร และห้ามเติมหลักสูตรจากบทสนทนาก่อนหน้า
+    compare = bool(COMPARE_RE.search(q) or re.search(r"กับ|และ|กว่า", q))
     if topics and not any(n in q for n in known_person_names()) and not re.search(r"อาจารย์|อ\.", q):
         return {"route": "SQL", "intent": "facts", "standalone_query": q,
                 "entities": {"course_codes": [], "person_names": [], "semester": None,
                              "fact_topics": topics},
-                # ถามเทียบ ("ค่าเทอมไอโอทีกับสองปริญญาต่างกันเท่าไหร่") → แสดงทุกหลักสูตร
-                "program_filter": [] if COMPARE_RE.search(q) or re.search(r"กับ|และ", q) else detect_program(q),
+                "program_filter": [] if compare else detect_program(q), "all_programs": compare,
                 "needs_image": False,
                 "confidence": 0.9, "decided_by": f"fastpath:ข้อเท็จจริง ({', '.join(topics)})"}
 
@@ -292,6 +299,10 @@ def route(query: str) -> dict | None:
                 "entities": {"course_codes": [], "person_names": [], "semester": None,
                              "plan": None},
                 "program_filter": progs, "needs_image": False,
+                # ถามความต่าง/เลือกได้ไหม (ไม่ใช่ตัวเลข) และไม่รู้หลักสูตร → ใช้สองหลักสูตรที่มีแผนให้เลือก
+                # ไม่ถามกลับ ตามนโยบาย "คำถามบรรยายตอบภาพรวมเลย" (ดู clarify.py)
+                "default_programs": [] if re.search(r"หน่วยกิต|วิชา|เทอม", q)
+                else [LATEST["bachelor"], LATEST["dual"]],
                 "confidence": 0.85, "decided_by": "fastpath:ถามแผนการเรียน"}
 
     # ขอแผนการเรียนทั้งหลักสูตร ("ตลอด 4 ปี", "วิชาทั้งหมด") → ทุกภาคเรียนจากตาราง (semester "ALL")

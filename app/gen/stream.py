@@ -71,7 +71,7 @@ def stream_answer(query: str, context: str, extra_rule: str = "",
 
     cfg = types.GenerateContentConfig(
         system_instruction=system_override or (SYSTEM + extra_rule),
-        temperature=0.2, max_output_tokens=2048,
+        temperature=0.2, max_output_tokens=4096,
         automatic_function_calling={"disable": True})
     prompt = f"บริบท:\n\n{context}\n\n---\n\nคำถาม: {query}"
 
@@ -119,6 +119,7 @@ def ask_stream(query: str, state=None, use_rerank: bool = True):
     """
     from app.agent.pipeline import (ADMISSION_LINKS, SMALLTALK_FALLBACK,
                                     SMALLTALK_SYSTEM, NO_DOCS_CONTEXT, LIVE_MARK, canned_no_data, facts_context, live_rule_for, multi_context, multi_programs,
+                                    asked_facts, full_plan_rule,
                                     program_facts, table_facts, live_with_docs,
                                     smalltalk_plan, sql_context, vector_context)
     from app.agent.clarify import plan_route
@@ -199,6 +200,10 @@ def ask_stream(query: str, state=None, use_rerank: bool = True):
         if facts:
             blocks.insert(0, facts)
             sources = fsrc + sources
+        fees, feesrc = asked_facts(a, q)
+        if fees:
+            blocks.insert(0, fees)
+            sources = feesrc + sources
         ctx = "\n\n".join(blocks)
         notes.append(f"แตกเป็น {len(subs)} คำถามย่อย")
         extra_rule = "10. เป็นการเทียบหลายหลักสูตร ให้สรุปเป็นตารางเทียบกัน\n"
@@ -222,6 +227,10 @@ def ask_stream(query: str, state=None, use_rerank: bool = True):
         if facts:
             ctx, sources = facts + "\n\n" + ctx, fsrc + sources
             notes.append("แนบข้อมูลทะเบียนเสริม")
+        fees, feesrc = asked_facts(a, q)
+        if fees:
+            ctx, sources = fees + "\n\n" + ctx, feesrc + sources
+            notes.append("แนบค่าเทอม/จำนวนรับ")
 
     t_retrieve = time.time() - t1
 
@@ -239,7 +248,7 @@ def ask_stream(query: str, state=None, use_rerank: bool = True):
 
     yield {"type": "status", "text": "กำลังเรียบเรียงคำตอบ..."}
     t2 = time.time()
-    extra_rule += live_rule_for(ctx)
+    extra_rule += live_rule_for(ctx) + full_plan_rule(a)
     for ev in stream_answer(q, ctx, extra_rule):
         if ev["type"] == "model_note":
             notes.append(ev["text"])

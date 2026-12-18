@@ -136,6 +136,10 @@ def plan_route(query: str, state=None, history: list[dict] | None = None) -> dic
     if state is not None:
         a = state.fill_gaps(a)
         state.remember(a)
+    # คำถามบรรยายที่ยังไม่รู้หลักสูตร (แม้ดูจากบทสนทนาแล้ว) — ใช้ค่าเริ่มต้นที่ router เสนอ แทนการถามกลับ
+    # ใส่หลัง remember() เพื่อไม่ให้จำว่าผู้ใช้เลือกหลักสูตรนี้แล้ว
+    if not a.get("program_filter") and a.get("default_programs"):
+        a["program_filter"] = list(a["default_programs"])
 
     # ── 2.1 กันแต่งตัวเลข: เส้น NO_RETRIEVAL ตอบโดยไม่ค้นอะไร ───────────
     # ถ้าคำถามแตะเรื่องเงิน/จำนวนรับ/หลักสูตร ต้องค้นก่อนเสมอ

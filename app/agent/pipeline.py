@@ -413,6 +413,33 @@ def table_facts(a: dict, query: str) -> tuple[str, list[dict]]:
     return (f"### ข้อมูลทางการจากทะเบียนหลักสูตร/รายวิชา\n{text}" if text else ""), sources
 
 
+def asked_facts(a: dict, query: str) -> tuple[str, list[dict]]:
+    """
+    ค่าเทอม/จำนวนรับ สำหรับเส้น VECTOR และ MULTI — คำถามต่อเนื่องหรือคำถามเทียบที่ LLM เป็นคนเลือกเส้น
+    เดิมสองเส้นนี้ค้นแต่เอกสาร จึงตอบว่า "ไม่มีข้อมูลค่าเทอม" ทั้งที่ตาราง/mytcas มี (held-out X02)
+    """
+    from app.router.fastpath import fact_topics
+
+    topics = [t for t in fact_topics(query) if t in ("fee", "admission")]
+    if not topics:
+        return "", []
+    progs = a.get("program_filter") or []
+    # เทียบกัน → ต้องเห็นทุกหลักสูตร ไม่ใช่แค่ฝั่งที่ router ใส่มา
+    return facts_context([] if a.get("route") == "MULTI" or "กว่า" in query else progs, topics)
+
+
+def full_plan_rule(a: dict) -> str:
+    """
+    กฎเพิ่มเมื่อขอแผนทั้งหลักสูตร — โมเดลสำรอง (flash-lite รุ่นก่อน) ตีความกฎ "ตอบกระชับ" แรงไป
+    ตอบแค่หน่วยกิตรายเทอม ไม่มีชื่อวิชาเลย (วัด 18 ธ.ค.: 0/55 วิชา 2 จาก 2 ครั้ง ทั้งที่บริบทมีครบ)
+    """
+    if (a.get("entities") or {}).get("semester") != FULL_PLAN:
+        return ""
+    return ("11. ผู้ถามขอดูรายวิชาทั้งหลักสูตร: ต้องเขียนรหัสและชื่อวิชา**ทุกวิชา**ในบริบท แยกตามภาคเรียน "
+            "ห้ามสรุปเหลือแค่หน่วยกิตรวมของแต่ละเทอม (กฎตอบกระชับไม่ใช้กับรายชื่อวิชา) "
+            "ใช้ตาราง 3 ช่อง: ภาคเรียน | รายวิชา (รหัส ชื่อ) | หน่วยกิตรวม\n")
+
+
 def multi_context(subs: list[str], use_rerank: bool = True) -> tuple[list[str], list[dict]]:
     """
     ค้นคำถามย่อยของเส้น MULTI พร้อมกัน — เดิมทำทีละข้อ แต่ละข้อมี rerank ที่รอ API 1-3 วิ
@@ -639,6 +666,10 @@ def ask(query: str, history: list[dict] | None = None, use_rerank: bool = True,
         if facts:
             blocks.insert(0, facts)
             srcs = fsrc + srcs
+        fees, feesrc = asked_facts(a, q)
+        if fees:
+            blocks.insert(0, fees)
+            srcs = feesrc + srcs
         ctx = "\n\n".join(blocks)
         result["timing"]["retrieve"] = time.time() - t1
         result["sources"] = srcs
@@ -650,6 +681,10 @@ def ask(query: str, history: list[dict] | None = None, use_rerank: bool = True,
         if facts:
             ctx, srcs = facts + "\n\n" + ctx, fsrc + srcs
             result["notes"].append("แนบข้อมูลทะเบียนเสริม")
+        fees, feesrc = asked_facts(a, q)
+        if fees:
+            ctx, srcs = fees + "\n\n" + ctx, feesrc + srcs
+            result["notes"].append("แนบค่าเทอม/จำนวนรับ")
         result["timing"]["retrieve"] = time.time() - t1
         result["sources"], _ = srcs, None
         result["notes"].append(note)
@@ -664,7 +699,7 @@ def ask(query: str, history: list[dict] | None = None, use_rerank: bool = True,
 
     t2 = time.time()
     extra = ("10. ถ้าเป็นการเทียบหลายหลักสูตร ให้สรุปเป็นตารางเทียบกัน\n"
-             if route == "MULTI" else "") + live_rule_for(ctx)
+             if route == "MULTI" else "") + live_rule_for(ctx) + full_plan_rule(a)
     text, note = generate(q, ctx, extra)
     result["timing"]["generate"] = time.time() - t2
     result["text"] = text or "(โมเดลไม่ได้ตอบกลับ)"
