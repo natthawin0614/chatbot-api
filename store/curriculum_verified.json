@@ -27,7 +27,7 @@
         {"semester": "1/2", "code": "01006031", "name": "CALCULUS 2", "credits": 3, "category": "MATH-SC", "plan": null},
         {"semester": "1/2", "code": "01006022", "name": "GEN PHYS 2", "credits": 3, "category": "MATH-SC", "plan": null},
         {"semester": "1/2", "code": "01006023", "name": "GEN PHYS LAB 2", "credits": 1, "category": "MATH-SC", "plan": null},
-        {"semester": "1/2", "code": "01236251", "name": "DISCR MATH", "credits": 3, "category": "MATH-SC", "plan": null},
+        {"semester": "1/2", "code": "01236602", "name": "DISCR MATH", "credits": 3, "category": "MATH-SC", "plan": null, "note": "ภาพผังพิมพ์ 01236251 (รหัสเก่า) — แก้ตาม มคอ.2 วศ.บ. ไอโอทีและสารสนเทศ (ปป.69) แผนการศึกษา หน้า 26-33"},
         {"semester": "1/2", "code": "01236613", "name": "OOP", "credits": 3, "category": "MAJOR", "plan": null},
         {"semester": "1/2", "code": "01236601", "name": "PROB STAT", "credits": 3, "category": "MAJOR", "plan": null},
         {"semester": "1/2", "code": "01236619", "name": "INTERACT DE", "credits": 3, "category": "MAJOR", "plan": null},
@@ -63,22 +63,22 @@
         {"semester": "3/2", "code": "01236620", "name": "PLC IIOT", "credits": 3, "category": "MAJOR", "plan": null},
         {"semester": "3/2", "code": "0123xxxx", "name": "MAJ ELECTIVE", "credits": 3, "category": "MAJOR", "plan": null, "slot": 1},
         {"semester": "3/2", "code": "0123xxxx", "name": "MAJ ELECTIVE", "credits": 3, "category": "MAJOR", "plan": null, "slot": 2},
-        {"semester": "3/2", "code": "01236267", "name": "IOT LAB 2", "credits": 1, "category": "MAJOR", "plan": null},
+        {"semester": "3/2", "code": "01236624", "name": "IOT LAB 2", "credits": 1, "category": "MAJOR", "plan": null, "note": "ภาพผังพิมพ์ 01236267 (รหัสเก่า) — แก้ตาม มคอ.2 วศ.บ. ไอโอทีและสารสนเทศ (ปป.69) แผนการศึกษา หน้า 26-33"},
         {"semester": "3/2", "code": "90xxxxxx", "name": "GEN-ED 1", "credits": 3, "category": "GEN-ED", "plan": null},
         {"semester": "3/2", "code": "90xxxxxx", "name": "GEN-ED 2", "credits": 3, "category": "GEN-ED", "plan": null},
         {"semester": "3/2", "code": "90641006", "name": "TEAM PROJ 3", "credits": 1, "category": "GEN-ED", "plan": null},
+        {"semester": "3/2", "code": "xxxxxxx", "name": "FREE ELEC 1", "credits": 3, "category": "FREE", "plan": null, "note": "ภาพผังไม่มีวิชานี้ในเทอม 3/2 แต่ใส่ไว้ปี 4 แทน — ตาม มคอ.2 วศ.บ. ไอโอทีและสารสนเทศ (ปป.69) แผนการศึกษา หน้า 26-33 เทอม 3/2 มีวิชาเลือกเสรี 3 หน่วยกิต (รวม 20)"},
 
         {"semester": "3/3", "code": "01006004", "name": "IND TRAINING", "credits": 0, "category": "MAJOR", "plan": null},
 
         {"semester": "4/1", "code": "01236606", "name": "PROJECT 1", "credits": 3, "category": "MAJOR", "plan": "PLAN 1: PROJECT"},
         {"semester": "4/1", "code": "0123xxxx", "name": "ELECTIVE", "credits": 3, "category": "MAJOR", "plan": "PLAN 1: PROJECT", "slot": 1},
         {"semester": "4/1", "code": "0123xxxx", "name": "ELECTIVE", "credits": 3, "category": "MAJOR", "plan": "PLAN 1: PROJECT", "slot": 2},
-        {"semester": "4/1", "code": "xxxxxxx", "name": "FREE ELEC 1", "credits": 3, "category": "FREE", "plan": "PLAN 1: PROJECT"},
+        {"semester": "4/1", "code": "xxxxxxx", "name": "FREE ELEC 2", "credits": 3, "category": "FREE", "plan": "PLAN 1: PROJECT"},
 
         {"semester": "4/2", "code": "01236607", "name": "PROJECT 2", "credits": 3, "category": "MAJOR", "plan": "PLAN 1: PROJECT"},
         {"semester": "4/2", "code": "0123xxxx", "name": "ELECTIVE", "credits": 3, "category": "MAJOR", "plan": "PLAN 1: PROJECT", "slot": 1},
         {"semester": "4/2", "code": "01236608", "name": "CAPSTONE", "credits": 1, "category": "MAJOR", "plan": "PLAN 1: PROJECT"},
-        {"semester": "4/2", "code": "xxxxxxx", "name": "FREE ELEC 2", "credits": 3, "category": "FREE", "plan": "PLAN 1: PROJECT"},
 
         {"semester": "4/1", "code": "01006029", "name": "CO-OP", "credits": 6, "category": "MAJOR", "plan": "PLAN 2: CO-OP/ABROAD",
          "choice_group": "4/1-plan2", "note": "เลือกอย่างใดอย่างหนึ่งใน choice_group นี้ ไม่ได้เรียนทั้งสาม"},
@@ -91,7 +91,6 @@
         {"semester": "4/2", "code": "0123xxxx", "name": "ELECTIVE", "credits": 3, "category": "MAJOR", "plan": "PLAN 2: CO-OP/ABROAD", "slot": 2},
         {"semester": "4/2", "code": "0123xxxx", "name": "ELECTIVE", "credits": 3, "category": "MAJOR", "plan": "PLAN 2: CO-OP/ABROAD", "slot": 3},
         {"semester": "4/2", "code": "01236608", "name": "CAPSTONE", "credits": 1, "category": "MAJOR", "plan": "PLAN 2: CO-OP/ABROAD"},
-        {"semester": "4/2", "code": "xxxxxxx", "name": "FREE ELEC 1", "credits": 3, "category": "FREE", "plan": "PLAN 2: CO-OP/ABROAD"},
         {"semester": "4/2", "code": "xxxxxxx", "name": "FREE ELEC 2", "credits": 3, "category": "FREE", "plan": "PLAN 2: CO-OP/ABROAD"}
       ]
     },
