@@ -25,6 +25,7 @@ store/kmitl_admission_cache.json
 store/iote.db-*
 store/chunks.json
 store/embeddings.npz
+store/course_names.npz
 store/*.tmp
 
 # ── log รันแล้วได้ใหม่ ไม่ต้องเก็บ ──

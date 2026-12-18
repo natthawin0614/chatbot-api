@@ -108,6 +108,15 @@ INSTRUCTION = """คุณคือตัวจัดเส้นทางคำ
 ถ้าคำถามเอ่ยถึงแผนการเรียน (แผนโปรเจกต์ / แผนสหกิจ-ต่างประเทศ) ให้ใส่ entities.plan
 เป็น "PROJECT" หรือ "CO-OP" — สำคัญมากเพราะสองแผนมีหน่วยกิตคนละแบบ
 
+อาจารย์และบุคลากรที่มีในทะเบียน (ชื่อ · ตำแหน่ง):
+{people}
+- entities.person_names ต้องเป็นชื่อจากรายการนี้เท่านั้น (ไม่ต้องใส่คำนำหน้า เช่น "พิกุลแก้ว ตังติสานนท์")
+  ผู้ใช้มักพิมพ์ผิด/พิมพ์แค่ชื่อต้น/ภาษาพูด เช่น "อ.พิกุนแก้ว" "อาจารย์ปิติเขด" ให้แก้เป็นชื่อในรายการที่ใกล้ที่สุด
+- ถ้าถามตามตำแหน่ง ("หัวหน้าภาค" "ประธานหลักสูตร") ให้ดูจากตำแหน่งในรายการ แล้วใส่ชื่อคนนั้น
+  (หัวหน้าภาคฟิสิกส์ไม่ใช่หัวหน้าภาคนี้)
+- ถ้าชื่อที่พิมพ์ใกล้หลายคนพอ ๆ กัน ให้เลือก CLARIFY พร้อมตัวเลือกเป็นชื่อเต็ม
+- ถ้าไม่ใกล้ใครเลย ให้ person_names ว่าง ห้ามเดาคนที่ไม่ใกล้
+
 needs_image = true เมื่อการตอบด้วยรูปจะดีกว่าข้อความ เช่น ถามแผนการเรียนตลอดหลักสูตร
 หรือถามถึงอาจารย์คนหนึ่งโดยเฉพาะ"""
 
@@ -124,6 +133,25 @@ def program_list() -> str:
     return "\n".join(
         f"  - {pid} : {name}" + (f" ({cr} หน่วยกิต)" if cr else "")
         for pid, name, cr in rows)
+
+
+@lru_cache(maxsize=1)
+def people_list() -> str:
+    """
+    รายชื่อในทะเบียนให้ router ดู (entity linking) — เดิม router ไม่รู้ว่าทะเบียนมีใครบ้าง
+    ผู้ใช้พิมพ์ชื่อผิดนิดเดียว ("พิกุนแก้ว") ก็ส่งชื่อผิดไปค้น SQL แล้วไม่เจอ
+    ~50 บรรทัด ราว 1,500 token คงที่ทุกครั้ง (Gemini แคช system prompt ที่ซ้ำให้เอง)
+    """
+    if not DB_PATH.exists():
+        return "(ยังไม่มีฐานข้อมูล)"
+    con = sqlite3.connect(DB_PATH)
+    try:
+        rows = con.execute("SELECT name_th, title FROM people ORDER BY name_th").fetchall()
+    finally:
+        con.close()
+    strip = re.compile(r"^((นางสาว|น\.ส|ศ|รศ|ผศ|อ|ดร|นาย|นาง)\.?\s*)+")
+    return "\n".join(f"  - {strip.sub('', n or '').strip()}" + (f" · {t}" if t else "")
+                     for n, t in rows)
 
 
 def _client():
@@ -167,12 +195,15 @@ def analyze(query: str, history: list[dict] | None = None,
             f"  {'ผู้ใช้' if h['role'] == 'user' else 'บอต'}: {h['text'][:200]}" for h in recent) + "\n\n"
 
     cfg = types.GenerateContentConfig(
-        system_instruction=INSTRUCTION.format(programs=program_list()),
+        system_instruction=INSTRUCTION.format(programs=program_list(), people=people_list()),
         temperature=0.0, max_output_tokens=600,
         response_mime_type="application/json", response_schema=SCHEMA,
         automatic_function_calling={"disable": True},
     )
-    contents = f"{convo}คำถามล่าสุด: {query}"
+    # แนบวิชาที่ความหมายใกล้คำถาม (ค้นบนเครื่อง ~0.15 วิ) — ใส่ใน contents ไม่ใช่ system prompt
+    # เพื่อให้ system prompt คงที่ทุกครั้ง Gemini จะได้แคชไว้
+    from app.retrieve.course_match import router_hint
+    contents = f"{convo}{router_hint(query)}คำถามล่าสุด: {query}"
     try:
         if model_override:
             resp = client.models.generate_content(model=model, contents=contents, config=cfg)

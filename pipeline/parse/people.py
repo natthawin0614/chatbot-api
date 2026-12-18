@@ -107,6 +107,45 @@ def parse_popup(text: str) -> dict | None:
     return rec if rec["name_th"] else None
 
 
+# หน้ารวมรายชื่อของภาค (/engineering/, /science/) บอกตำแหน่งบริหาร เช่น หัวหน้าภาควิชา
+# ซึ่ง popup รายคนไม่มี (popup ของหัวหน้าภาคไอโอทีเขียนแค่ "อาจารย์ประจำหลักสูตร")
+# เดิมไม่ได้อ่านหน้านี้ ถาม "หัวหน้าภาคคือใคร" เลยได้หัวหน้าภาคฟิสิกส์ (คนเดียวที่มีคำว่าหัวหน้า)
+ROSTER_PAGES = {"/engineering/": "ภาควิชาวิศวกรรมไอโอทีและสารสนเทศ",
+                "/science/": "ภาควิชาฟิสิกส์"}
+ADMIN_ROLE_RE = re.compile(r"(หัวหน้า|ประธาน|รองหัวหน้า|ที่ปรึกษา|ผู้ช่วย|ผู้ประสานงาน)")
+
+
+def roster_roles(pages: list[dict], known: set[str]) -> dict[str, str]:
+    """name_key → ตำแหน่งบริหารจากหน้ารวมรายชื่อ (เฉพาะที่เป็นตำแหน่งบริหาร)"""
+    roles: dict[str, str] = {}
+    for page in pages:
+        dept = next((d for k, d in ROSTER_PAGES.items() if (page.get("url") or "").endswith(k)), None)
+        if not dept:
+            continue
+        cur, buf = None, []
+
+        def flush():
+            role = re.sub(r"\s*\(\s*", " (", re.sub(r"\s*\)\s*", ")", " ".join(buf))).strip()
+            if cur and ADMIN_ROLE_RE.search(role):
+                if role.startswith(("หัวหน้าภาควิชา", "รองหัวหน้าภาควิชา")) and "ฟิสิกส์" not in role:
+                    role = role.replace("ภาควิชา", dept, 1)
+                roles[cur] = role
+
+        for line in (l.strip() for l in (page.get("text") or "").splitlines()):
+            if not line:
+                continue
+            # ชื่อคน (มีคำนำหน้า) หรือหัวข้อส่วน = จบบล็อกของคนก่อนหน้า
+            # (บางคนในหน้ารวมไม่มี popup เช่นที่ปรึกษา/เจ้าหน้าที่ — ไม่หยุดตรงนี้ ตำแหน่งจะไหลไปติดคนก่อน)
+            is_name = re.match(r"(ศ|รศ|ผศ|อ|ดร)\.|นาย|นาง|น\.ส\.", line)
+            if is_name or line.startswith(("คณาจารย์", "บุคลากร")):
+                flush()
+                cur, buf = (name_key(line) if name_key(line) in known else None), []
+            elif cur and not LATIN_RE.match(line):
+                buf.append(line)
+        flush()
+    return roles
+
+
 def load_photos() -> dict[str, dict]:
     """อ่านรูปอาจารย์ ใช้ชื่อไฟล์เป็นคีย์ และชื่อโฟลเดอร์บอกสังกัด"""
     photos: dict[str, dict] = {}
@@ -212,6 +251,13 @@ def main() -> None:
     if dup_names:
         print(f"รวม popup ซ้ำ {len(dup_names)} รายการ: {', '.join(dup_names[:4])}")
         print(f"เหลืออาจารย์ {len(people)} คน\n")
+
+    roles = roster_roles(data.get("pages", []), {name_key(p["name_th"]) for p in people})
+    for rec in people:
+        role = roles.get(name_key(rec["name_th"]))
+        if role and role.split()[0] not in (rec["title"] or ""):   # มีอยู่แล้วไม่ต้องเติมซ้ำ
+            rec["title"] = f"{role} · {rec['title']}" if rec["title"] else role
+    print(f"ตำแหน่งบริหารจากหน้ารวมรายชื่อ {len(roles)} คน")
 
     fuzzy_log = assign_photos(people, photos)
 
