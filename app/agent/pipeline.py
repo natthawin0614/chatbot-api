@@ -135,7 +135,7 @@ def facts_context(progs: list[str], topics: list[str]) -> tuple[str, list[dict]]
             if not live:
                 # ยังไม่เคยดึงสำเร็จและเน็ตล่ม — ตอบจากเว็บภาคได้ แต่ต้องบอกผู้ถามและให้ลิงก์ไปเช็กเอง
                 # (เดิมตอบ Portfolio "35 คน" จากเว็บภาคเฉย ๆ เหมือนเป็นตัวเลขล่าสุด)
-                live = ("### ข้อมูลรับสมัครสดจาก mytcas: ดึงไม่สำเร็จในขณะนี้\n"
+                live = (f"### {LIVE_FAIL_HEAD}\n"
                         "ต้องบอกผู้ถามในประโยคแรกว่าตอนนี้ดึงข้อมูลรับสมัครล่าสุดจาก mytcas ไม่ได้ "
                         "ตัวเลขด้านล่างมาจากเว็บ/เอกสารภาควิชาซึ่งอาจเก่ากว่า "
                         "และให้ลิงก์ https://course.mytcas.com ให้ผู้ถามเช็กข้อมูลล่าสุดเอง")
@@ -170,6 +170,9 @@ def facts_context(progs: list[str], topics: list[str]) -> tuple[str, list[dict]]
 LIVE_TOPICS = {"fee", "admission"}
 LIVE_FACT_KEYS = ("ค่าธรรมเนียม", "จำนวนรับ", "เกณฑ์คะแนน", "เปิดรับ")
 LIVE_MARK = "ข้อมูลรับสมัครสดจาก mytcas"
+# หัวบล็อกตอนดึง mytcas ไม่ได้และไม่มีแคช — ยังมี LIVE_MARK อยู่ (ให้เส้นรับสมัครแนบตาราง facts ต่อได้)
+# แต่ห้ามใส่ LIVE_RULE เพราะกฎนั้นสั่งให้บอก "TCAS ปีไหน ดึงเมื่อไร" ซึ่งไม่มี และขัดกับคำสั่งให้บอกว่าดึงไม่ได้
+LIVE_FAIL_HEAD = f"{LIVE_MARK}: ดึงไม่สำเร็จในขณะนี้"
 LIVE_RULE = ("9. บริบทมีข้อมูลรับสมัครสดจาก mytcas — ประโยคแรกต้องบอกว่าเป็นข้อมูล TCAS ปีไหน "
              "(ปีการศึกษาอะไร) ดึงเมื่อวันที่เท่าไร และปิดท้ายด้วยลิงก์หลักสูตรใน mytcas "
              "ตัวเลขจากเอกสาร/เว็บภาควิชาที่ขัดกับข้อมูลสด ห้ามนำมาตอบ "
@@ -180,7 +183,8 @@ LIVE_RULE = ("9. บริบทมีข้อมูลรับสมัคร
 
 def live_rule_for(ctx: str) -> str:
     """กฎเรื่องวันที่ — ใส่ทุกครั้งที่บริบทมีข้อมูลสด ไม่ว่ามาจากเส้นไหน"""
-    return LIVE_RULE if LIVE_MARK in (ctx or "") else ""
+    ctx = ctx or ""
+    return LIVE_RULE if LIVE_MARK in ctx and LIVE_FAIL_HEAD not in ctx else ""
 
 
 def sql_context(analysis: dict) -> tuple[str, list[dict], list[dict]]:

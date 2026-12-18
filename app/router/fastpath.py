@@ -235,12 +235,18 @@ def route(query: str) -> dict | None:
     # ซึ่งจับ "รับกี่คน" แล้วส่งให้ LLM เดา) · ถามชื่ออาจารย์ เช่น "ติดต่ออาจารย์ปิติเขต" ไม่นับ
     topics = fact_topics(q)
     # ถามเทียบ ("สองปริญญาแพงกว่าปกติมั้ย") → แสดงทุกหลักสูตร และห้ามเติมหลักสูตรจากบทสนทนาก่อนหน้า
-    compare = bool(COMPARE_RE.search(q) or re.search(r"กับ|และ|กว่า", q))
+    # แต่ "และ/กับ" ที่แค่เชื่อมสองหัวข้อ ("ค่าเทอมและจำนวนรับของสองปริญญา") ไม่ใช่การเทียบ
+    # → เทียบเมื่อเจอ 2 หลักสูตรขึ้นไป หรือเจอหลักสูตรเดียวแต่มีคำเรียกอีกฝั่ง ("ไอโอทีกับสองปริญญา")
+    # ไม่เจอหลักสูตรเลย → ไม่ถือว่าเทียบ ให้ state เติมหลักสูตรที่คุยค้างอยู่ได้ (ถามต่อเนื่อง)
+    named = detect_program(q)
+    compare = bool(COMPARE_RE.search(q) or "กว่า" in q or len(named) >= 2
+                   or (re.search(r"กับ|และ", q) and len(named) == 1
+                       and re.search(r"ไอโอที|\biot\b|ปกติ|ป\.ตรี|ต่อเนื่อง|ป\.โท|ป\.เอก", q, re.IGNORECASE)))
     if topics and not any(n in q for n in known_person_names()) and not re.search(r"อาจารย์|อ\.", q):
         return {"route": "SQL", "intent": "facts", "standalone_query": q,
                 "entities": {"course_codes": [], "person_names": [], "semester": None,
                              "fact_topics": topics},
-                "program_filter": [] if compare else detect_program(q), "all_programs": compare,
+                "program_filter": [] if compare else named, "all_programs": compare,
                 "needs_image": False,
                 "confidence": 0.9, "decided_by": f"fastpath:ข้อเท็จจริง ({', '.join(topics)})"}
 
