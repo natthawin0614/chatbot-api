@@ -12,6 +12,7 @@ import time
 from types import SimpleNamespace as NS
 
 os.environ.update(GEMINI_FIRST_TEXT_TIMEOUT="1.0", GEMINI_BACKUP_FIRST_TEXT_TIMEOUT="0.8", GEMINI_GAP_TIMEOUT="0.8",
+                  GEMINI_RETRY_FIRST_TEXT_TIMEOUT="0.5",
                   GEMINI_MODEL_ANSWER="main", GEMINI_MODEL_ROUTER="main", GEMINI_MODEL_FALLBACK="backup")
 
 import app.llm as llm  # noqa: E402
@@ -103,6 +104,12 @@ def main() -> None:
     setup("silent", "ok", keep=True)
     _, secs, _ = collect(stream_answer("q", "ctx"))
     check("คำถามถัดไปไม่ต้องรอตัวที่เพิ่งเงียบ", CALLS == ["backup"] and secs < 0.5, f"{secs:.1f} วิ")
+
+    setup("silent", "silent")
+    collect(stream_answer("q", "ctx"))
+    setup("silent", "silent", keep=True)
+    _, secs, _ = collect(stream_answer("q", "ctx"))
+    check("ยังล่มต่อเนื่อง → คำถามถัดไปเลิกรอเร็วขึ้น", secs < 1.8, f"{secs:.1f} วิ")
 
     setup("503", "ok")
     collect(stream_answer("q", "ctx"))

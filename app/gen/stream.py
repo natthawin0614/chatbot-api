@@ -59,7 +59,7 @@ SYSTEM = (
 def stream_answer(query: str, context: str, extra_rule: str = "",
                   system_override: str | None = None):
     """คืนข้อความทีละชิ้นจากโมเดล — yield dict {"type": "delta"|"model_note"|"error"}"""
-    from app.llm import (AI_BUSY, BACKUP_FIRST_TEXT_S, FIRST_TEXT_S, answer_client,
+    from app.llm import (AI_BUSY, answer_client, first_text_limit,
                          mark_failed, order_models, stream_chunks)
     client, types = answer_client()
     if client is None:
@@ -82,7 +82,7 @@ def stream_answer(query: str, context: str, extra_rule: str = "",
         try:
             for chunk in stream_chunks(
                     lambda m=model: client.models.generate_content_stream(model=m, contents=prompt, config=cfg),
-                    BACKUP_FIRST_TEXT_S if i else FIRST_TEXT_S):
+                    first_text_limit(model, model != primary)):
                 piece = getattr(chunk, "text", None)
                 if piece:
                     got_any = True

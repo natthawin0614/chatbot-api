@@ -33,6 +33,8 @@ FAST_TIMEOUT_S = float(os.getenv("GEMINI_FAST_TIMEOUT", "10"))
 # รอตัวอักษรแรกของคำตอบได้นานแค่ไหน — ปกติ 1-4 วิ (วัด 10 ครั้ง 18 ธ.ค. 2569) นานกว่านี้ถือว่าล่ม
 FIRST_TEXT_S = float(os.getenv("GEMINI_FIRST_TEXT_TIMEOUT", "10"))
 BACKUP_FIRST_TEXT_S = float(os.getenv("GEMINI_BACKUP_FIRST_TEXT_TIMEOUT", "8"))
+# โมเดลที่เพิ่งเงียบไป (ใน SKIP_S วิ) ให้โอกาสสั้นลง — น่าจะยังล่มอยู่
+RETRY_FIRST_TEXT_S = float(os.getenv("GEMINI_RETRY_FIRST_TEXT_TIMEOUT", "5"))
 # เงียบกลางคำตอบได้นานแค่ไหน — ปกติไม่เกิน 1.6 วิ
 GAP_S = float(os.getenv("GEMINI_GAP_TIMEOUT", "8"))
 
@@ -129,6 +131,11 @@ def mark_failed(model: str, exc: Exception) -> None:
 
 def recently_silent(model: str) -> bool:
     return time.monotonic() - _silent_at.get(model, float("-inf")) < SKIP_S
+
+
+def first_text_limit(model: str, is_backup: bool) -> float:
+    limit = BACKUP_FIRST_TEXT_S if is_backup else FIRST_TEXT_S
+    return min(limit, RETRY_FIRST_TEXT_S) if recently_silent(model) else limit
 
 
 def order_models(models: list[str]) -> list[str]:
