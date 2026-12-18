@@ -50,6 +50,9 @@ async def lifespan(_app: FastAPI):
     import threading
     from app.retrieve.mytcas import start_background_refresh
     threading.Thread(target=start_background_refresh, daemon=True).start()
+    # วันเปิด-ปิดรับสมัคร/ค่าสมัคร จากระบบรับสมัคร สจล. — ดึงวันละครั้ง
+    from app.retrieve.kmitl_admission import start_background_refresh as admission_refresh
+    threading.Thread(target=admission_refresh, daemon=True).start()
     print("พร้อมใช้งานที่ http://localhost:%s" % os.getenv("PORT", "8000"))
     yield
 
@@ -156,7 +159,9 @@ def health() -> dict:
     from app.agent.state import STORE
     db = ROOT / "store" / "iote.db"
     from app.retrieve.mytcas import status as mytcas_status
-    out = {"ok": db.exists(), "sessions": STORE.stats(), "mytcas": mytcas_status()}
+    from app.retrieve.kmitl_admission import status as admission_status
+    out = {"ok": db.exists(), "sessions": STORE.stats(), "mytcas": mytcas_status(),
+           "kmitl_admission": admission_status()}
     if db.exists():
         con = sqlite3.connect(db)
         try:

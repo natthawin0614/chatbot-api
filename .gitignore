@@ -21,6 +21,7 @@ jod_chatbot_old/
 # embeddings   สร้างใหม่ด้วย  python -m pipeline.index.embed      (~6 นาที)
 store/iote.db
 store/mytcas_cache.json
+store/kmitl_admission_cache.json
 store/iote.db-*
 store/chunks.json
 store/embeddings.npz

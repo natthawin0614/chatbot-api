@@ -120,7 +120,7 @@ def ask_stream(query: str, state=None, use_rerank: bool = True):
     ใช้ตรรกะการเลือกเส้นทางและสร้างบริบทชุดเดียวกับ ask() เพื่อไม่ให้สองทางแตกกัน
     """
     from app.agent.pipeline import (ADMISSION_LINKS,
-                                    SMALLTALK_SYSTEM, NO_DOCS_CONTEXT, LIVE_MARK, canned_no_data, facts_context, live_rule_for, multi_context, multi_programs,
+                                    SMALLTALK_SYSTEM, NO_DOCS_CONTEXT, canned_no_data, has_live, facts_context, live_rule_for, multi_context, multi_programs,
                                     asked_facts, full_plan_rule,
                                     program_facts, table_facts, live_with_docs,
                                     smalltalk_plan, sql_context, vector_context)
@@ -210,8 +210,8 @@ def ask_stream(query: str, state=None, use_rerank: bool = True):
         ctx = "\n\n".join(blocks)
         notes.append(f"แตกเป็น {len(subs)} คำถามย่อย")
         extra_rule = "10. เป็นการเทียบหลายหลักสูตร ให้สรุปเป็นตารางเทียบกัน\n"
-    elif route == "LIVE_WEB" and LIVE_MARK in (live := facts_context(a.get("program_filter") or [],
-                                                                    ["fee", "admission"]))[0]:
+    elif route == "LIVE_WEB" and has_live((live := facts_context(a.get("program_filter") or [],
+                                                                 ["fee", "admission", "dates"]))[0]):
         # ข้อมูลสดจาก mytcas (จำนวนรับ/โครงการ/เกณฑ์คะแนน ปีล่าสุด) — ดู app/retrieve/mytcas.py
         ctx, sources = live_with_docs(*live, q, prog)
         notes.append("ใช้ข้อมูลสดจาก mytcas + เอกสารภาควิชา")

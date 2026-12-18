@@ -140,6 +140,18 @@ def facts_context(progs: list[str], topics: list[str]) -> tuple[str, list[dict]]
                         "ตัวเลขด้านล่างมาจากเว็บ/เอกสารภาควิชาซึ่งอาจเก่ากว่า "
                         "และให้ลิงก์ https://course.mytcas.com ให้ผู้ถามเช็กข้อมูลล่าสุดเอง")
 
+    # วันเปิด-ปิดรับสมัคร ค่าสมัคร ประกาศ PDF ของแต่ละโครงการ → ระบบรับสมัคร สจล. (mytcas ไม่มีวันที่)
+    # ครอบคลุมหลักสูตรต่อเนื่องที่รับตรงไม่ผ่าน TCAS ด้วย
+    if "dates" in (topics or []):
+        from app.retrieve.kmitl_admission import live_context as admission_context
+        adm, asrc = admission_context([_fact_family(p) for p in progs] or None)
+        if adm:
+            live, lsrc = (live + "\n\n" + adm if live else adm), lsrc + asrc
+            if set(topics) <= {"dates"}:
+                # ถามแต่วันสมัคร — ตาราง facts มีแค่ "เปิดรับ/ช่องทางสมัคร" จากเว็บภาค (เก่ากว่า)
+                # ถ้าแนบไป LLM จะคัดวงเล็บ "ข้อมูลเว็บภาควิชาเก็บเมื่อ 6 ก.ย." มาต่อท้ายคำตอบเรื่องวันสมัคร
+                return live, lsrc
+
     rows = lookup_facts(progs, topics) or lookup_facts(None, topics)   # หลักสูตรที่ถามไม่มีข้อมูล → แสดงทั้งหมด
     # ตัวเลขเดียวกันจากเว็บภาค (เก่ากว่า เช่น Portfolio 35/75) ตัดทิ้ง กัน LLM สับสน
     rows = [r for r in rows if not (_fact_family(r["program_id"]) in covered
@@ -167,7 +179,7 @@ def facts_context(progs: list[str], topics: list[str]) -> tuple[str, list[dict]]
     return text, srcs
 
 
-LIVE_TOPICS = {"fee", "admission"}
+LIVE_TOPICS = {"fee", "admission", "dates"}
 LIVE_FACT_KEYS = ("ค่าธรรมเนียม", "จำนวนรับ", "เกณฑ์คะแนน", "เปิดรับ")
 LIVE_MARK = "ข้อมูลรับสมัครสดจาก mytcas"
 # หัวบล็อกตอนดึง mytcas ไม่ได้และไม่มีแคช — ยังมี LIVE_MARK อยู่ (ให้เส้นรับสมัครแนบตาราง facts ต่อได้)
@@ -181,10 +193,25 @@ LIVE_RULE = ("9. บริบทมีข้อมูลรับสมัคร
              "และถ้าแจกแจงรายโครงการต้องเขียนกำกับโครงการที่รับร่วมกันด้วย\n")
 
 
+ADM_RULE = ("9.1 บริบทมีวันรับสมัครสดจากระบบรับสมัคร สจล. — ถ้าถามวันสมัคร/ปิดรับ/ค่าสมัคร/ยังสมัครทันไหม "
+            "ให้บอกสถานะในวงเล็บ [ ] ตามที่เขียนไว้ (เปิดอยู่ เหลือกี่วัน / ปิดแล้ว / ยังไม่เปิด) ห้ามคำนวณวันเอง "
+            "บอกช่วงวันสมัคร ค่าสมัคร ลิงก์ประกาศ PDF ของโครงการนั้น และวันที่ดึงข้อมูล "
+            "ถ้าไม่มีโครงการที่เปิดรับอยู่ ต้องบอกตรง ๆ ห้ามเดา\n")
+
+
+def has_live(ctx: str) -> bool:
+    """บริบทมีข้อมูลสด (mytcas หรือระบบรับสมัคร สจล.) — ใช้เลือกเส้นตอบข้อมูลสดแทนข้อความ "ยังไม่ได้ต่อข้อมูลสด" """
+    from app.retrieve.kmitl_admission import MARK as ADM_MARK
+    ctx = ctx or ""
+    return LIVE_MARK in ctx or ADM_MARK in ctx
+
+
 def live_rule_for(ctx: str) -> str:
     """กฎเรื่องวันที่ — ใส่ทุกครั้งที่บริบทมีข้อมูลสด ไม่ว่ามาจากเส้นไหน"""
+    from app.retrieve.kmitl_admission import MARK as ADM_MARK
     ctx = ctx or ""
-    return LIVE_RULE if LIVE_MARK in ctx and LIVE_FAIL_HEAD not in ctx else ""
+    return ((LIVE_RULE if LIVE_MARK in ctx and LIVE_FAIL_HEAD not in ctx else "")
+            + (ADM_RULE if ADM_MARK in ctx else ""))
 
 
 def sql_context(analysis: dict) -> tuple[str, list[dict], list[dict]]:
@@ -424,7 +451,7 @@ def asked_facts(a: dict, query: str) -> tuple[str, list[dict]]:
     """
     from app.router.fastpath import fact_topics
 
-    topics = [t for t in fact_topics(query) if t in ("fee", "admission")]
+    topics = [t for t in fact_topics(query) if t in ("fee", "admission", "dates")]
     if not topics:
         return "", []
     progs = a.get("program_filter") or []
@@ -645,8 +672,8 @@ def ask(query: str, history: list[dict] | None = None, use_rerank: bool = True,
 
     if route == "LIVE_WEB":
         # มีข้อมูลสดจาก mytcas → ตอบตามปกติด้วยข้อมูลสด + ตารางข้อเท็จจริง (ไปต่อที่ generate ข้างล่าง)
-        live_ctx, live_src = facts_context(a.get("program_filter") or [], ["fee", "admission"])
-        if LIVE_MARK in live_ctx:
+        live_ctx, live_src = facts_context(a.get("program_filter") or [], ["fee", "admission", "dates"])
+        if has_live(live_ctx):
             route = "SQL_LIVE"
             result["notes"].append("ใช้ข้อมูลสดจาก mytcas")
     if route == "LIVE_WEB":

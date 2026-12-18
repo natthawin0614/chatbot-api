@@ -273,6 +273,7 @@ FACT_TOPICS = {
     # หัวข้อที่ผู้ใช้ถาม → คำในคอลัมน์ key ของ program_facts
     "fee":       ("ค่าธรรมเนียม",),
     "admission": ("จำนวนรับ", "เกณฑ์คะแนน", "เปิดรับ", "ช่องทางสมัคร", "ผู้มีสิทธิ์สมัคร"),
+    "dates":     ("เปิดรับ", "ช่องทางสมัคร"),   # วันรับสมัครจริงมาจาก app/retrieve/kmitl_admission.py
     "contact":   ("ที่ตั้ง", "โทรศัพท์", "อีเมล", "LINE", "Facebook", "เว็บไซต์"),
     "duration":  ("ระยะเวลา", "ชื่อปริญญา"),
 }
@@ -306,7 +307,7 @@ def program_facts(program_ids: list[str] | None = None, topics: list[str] | None
     for r in rows:
         if r["program_id"] != "dept" and fams and _fact_family(r["program_id"]) not in fams:
             continue
-        if r["program_id"] == "dept" and topics and not {"contact", "admission"} & set(topics):
+        if r["program_id"] == "dept" and topics and not {"contact", "admission", "dates"} & set(topics):
             continue
         if keys and not any(k in r["key"] for k in keys):
             continue
