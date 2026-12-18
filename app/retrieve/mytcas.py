@@ -16,6 +16,7 @@
 ใช้เดี่ยว ๆ:
     python -m app.retrieve.mytcas            ดึงใหม่แล้วพิมพ์สรุป
     python -m app.retrieve.mytcas --context  พิมพ์บล็อกที่จะส่งให้ LLM
+    python -m app.retrieve.mytcas --selftest ทดสอบ parser ด้วยข้อมูลจำลอง (TCAS ปีใหม่, รับร่วมกัน, รูปแบบเปลี่ยน)
 """
 from __future__ import annotations
 
@@ -94,8 +95,28 @@ def _round_total(entries: list[dict]) -> int:
     return total + sum(groups.values())
 
 
+class FormatChanged(RuntimeError):
+    """JSON ของ mytcas ไม่ใช่รูปแบบที่โค้ดนี้รู้จัก — ไม่ใช่ API ทางการ เปลี่ยนเมื่อไหร่ก็ได้"""
+
+
 def _parse_program(meta: dict, rounds: list[dict]) -> dict:
-    years = [int(r["type"].split("_")[1]) for r in rounds if "_" in (r.get("type") or "")]
+    # ปี TCAS ล่าสุดเลือกเองจาก type "<รอบ>_<ปีการศึกษา>" — TCAS71 ขึ้นเมื่อไหร่ระบบใช้ปีใหม่ทันที ไม่ต้องแก้โค้ด
+    # (ทดสอบด้วยข้อมูลจำลอง: python -m app.retrieve.mytcas --selftest)
+    if not isinstance(rounds, list):
+        raise FormatChanged(f"rounds/{meta.get('program_id')}.json ไม่ใช่ list (ได้ {type(rounds).__name__})")
+    years = []
+    for r in rounds:
+        t = str(r.get("type") or "")
+        if "_" in t and t.split("_")[1].isdigit():
+            years.append(int(t.split("_")[1]))
+    if rounds and not years:
+        raise FormatChanged(f"ไม่พบปี TCAS ในช่อง type ของ rounds/{meta.get('program_id')}.json "
+                            f"(ตัวอย่าง type={rounds[0].get('type')!r}, keys={sorted(rounds[0])[:8]})")
+    missing = [k for k in ("receive_student_number",) if rounds and k not in rounds[0]]
+    if missing:
+        raise FormatChanged(f"ไม่มีช่อง {missing} ใน rounds/{meta.get('program_id')}.json")
+    if not meta.get("cost"):
+        print(f"[mytcas] คำเตือน: หลักสูตร {meta.get('program_id')} ไม่มีช่อง cost (ค่าเทอม)", file=sys.stderr)
     year = max(years) if years else None
     out_rounds = []
     for rid, rname in ROUND_NAMES.items():
@@ -147,10 +168,14 @@ def refresh() -> dict | None:
     try:
         data = fetch()
     except Exception as e:                        # noqa: BLE001 — เน็ตล่ม/รูปแบบเปลี่ยน ใช้ของเดิม
-        print(f"[mytcas] ดึงไม่สำเร็จ: {e}", file=sys.stderr)
+        kind = "รูปแบบข้อมูล mytcas เปลี่ยน — ต้องแก้ app/retrieve/mytcas.py" if isinstance(e, FormatChanged) \
+            else "ดึงไม่สำเร็จ (เน็ต/เซิร์ฟเวอร์)"
+        print(f"[mytcas] {kind}: {e}", file=sys.stderr, flush=True)
         with _lock:
             if _mem is not None:
-                _mem["last_error"] = {"at": datetime.now(TH).isoformat(timespec="seconds"), "error": str(e)[:200]}
+                _mem["last_error"] = {"at": datetime.now(TH).isoformat(timespec="seconds"),
+                                      "kind": "format_changed" if isinstance(e, FormatChanged) else "fetch_failed",
+                                      "error": str(e)[:200]}
         return None
     summary = " · ".join(f"{f} TCAS{p['tcas']} ค่าเทอม {p['cost']} รอบ1-4 "
                          + "/".join(str(r["total"]) if r["total"] is not None else "-" for r in p["rounds"])
@@ -276,8 +301,40 @@ def start_background_refresh() -> None:
         print(f"[mytcas] {e}", file=sys.stderr)
 
 
+def _selftest() -> None:
+    """
+    ทดสอบด้วยข้อมูลจำลอง ไม่ต่อเน็ต — ใช้เช็กก่อน/หลัง TCAS ปีใหม่ขึ้น หรือหลังแก้ parser
+      1. มีทั้ง TCAS70 และ TCAS71 → ต้องเลือก 71 เอง
+      2. รอบที่ยังไม่ประกาศ → total None
+      3. "รับร่วมกัน" (join_id เดียวกัน) นับครั้งเดียว
+      4. รูปแบบเปลี่ยน (ไม่มีปีใน type) → FormatChanged
+    """
+    meta = {"program_id": "X", "program_name_th": "ทดสอบ", "program_type_name_th": "ปกติ", "cost": "25,000"}
+    rounds = [
+        {"type": "1_2570", "receive_student_number": 80, "project_name_th": "เก่า"},
+        {"type": "1_2571", "receive_student_number": 30, "join_id": "j1", "project_name_th": "A"},
+        {"type": "1_2571", "receive_student_number": 30, "join_id": "j1", "project_name_th": "B"},
+        {"type": "1_2571", "receive_student_number": 10, "project_name_th": "C"},
+        {"type": "2_2571", "receive_student_number": 15, "project_name_th": "โควตา"},
+    ]
+    p = _parse_program(meta, rounds)
+    assert p["academic_year"] == 2571 and p["tcas"] == 71, p["tcas"]
+    r1, r2, r3 = p["rounds"][0], p["rounds"][1], p["rounds"][2]
+    assert r1["total"] == 40, r1["total"]            # 30 (รับร่วมกัน A/B) + 10
+    assert r2["total"] == 15 and r3["total"] is None
+    try:
+        _parse_program(meta, [{"round": 1, "seats": 5}])
+        raise AssertionError("ควร raise FormatChanged")
+    except FormatChanged:
+        pass
+    print("selftest ผ่าน: เลือก TCAS71 เอง · รอบที่ยังไม่ประกาศ = None · รับร่วมกันนับครั้งเดียว · จับรูปแบบเปลี่ยนได้")
+
+
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
+    if "--selftest" in sys.argv:
+        _selftest()
+        sys.exit(0)
     if "--context" in sys.argv:
         print(live_context()[0])
     else:
