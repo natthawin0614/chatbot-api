@@ -271,6 +271,10 @@ def main() -> None:
     for k, n in Counter(c["program_id"] or "ไม่ระบุ (เว็บ/ทั่วไป)" for c in chunks).most_common():
         print(f"   {k:<26} {n:>5}")
     print(f"\nchunk ที่เป็นตาราง: {sum(1 for c in chunks if c['has_table'])}")
+    # เอกสาร/หน้าเว็บใหม่ที่ยังไม่ได้เขียนบริบทใน store/chunk_context.json (ดู DATA_UPDATE.md ข้อ 5)
+    no_ctx = [c for c in chunks if not c.get("context")]
+    print(f"chunk ที่ไม่มีบริบท: {len(no_ctx)}" + ("" if not no_ctx else " ⚠️ ต้องเพิ่มใน store/chunk_context.json · "
+          + ", ".join(sorted({c.get('source_label') or c.get('url') or '?' for c in no_ctx})[:5])))
     print(f"บันทึกที่ {OUT_PATH.relative_to(ROOT)}")
 
 
