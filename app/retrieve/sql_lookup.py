@@ -255,7 +255,7 @@ def all_people() -> list[dict]:
     """ทะเบียนอาจารย์และบุคลากรทั้งหมด เรียงตามสังกัด แล้วตามชื่อ"""
     with _con() as con:
         rows = con.execute(
-            "SELECT name_th, name_en, title, email, dept, expertise FROM people "
+            "SELECT name_th, name_en, title, email, dept, expertise, photo FROM people "
             "ORDER BY COALESCE(dept, 'zz'), name_th").fetchall()
     out = []
     for r in rows:

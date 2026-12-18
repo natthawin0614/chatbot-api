@@ -48,7 +48,10 @@ COMPARE_RE = re.compile(r"(ต่างกัน|ต่างจาก|แตก
 PEOPLE_LIST_RE = re.compile(
     r"(อาจาร[ย์]*|อาจาร์|ผู้สอน|บุคลากร|staff|lecturer|professor).{0,40}?"
     r"(ใครบ้าง|มีใคร|กี่คน|ทั้งหมด|รายชื่อ|ทุกคน)"
-    r"|(รายชื่อ|ทำเนียบ).{0,10}?(อาจาร|บุคลากร)",
+    r"|(รายชื่อ|ทำเนียบ).{0,10}?(อาจาร|บุคลากร)"
+    # ขอดูรูปแบบไม่ระบุชื่อ / ถามหัวหน้าภาค-ประธานหลักสูตร — เดิมไปรอ LLM แล้วตอบว่า "ไม่มีรูป"
+    r"|(รูป|หน้าตา|ภาพ).{0,8}?(อาจาร|บุคลากร)"
+    r"|หัวหน้าภาค|ประธานหลักสูตร|รองหัวหน้า",
     re.IGNORECASE)
 
 # ขอดูภาพผังหลักสูตร / แผนการเรียนทั้งหลักสูตร (ไม่ใช่ถามวิชาเทอมใดเทอมหนึ่ง)
@@ -276,7 +279,9 @@ def route(query: str) -> dict | None:
                 "confidence": 0.92,
                 "decided_by": f"fastpath:ระบุเทอม {sem} + หลักสูตร {progs[0]}"}
 
-    hit = [n for n in known_person_names() if n in q]
+    # "ประธานหลักสูตร" ไม่ใช่ชื่อคน (แต่มีอาจารย์ชื่อ ประธาน บุรณศิริ) — ตัดออกก่อนหาชื่อ
+    q_names = re.sub(r"ประธาน(หลักสูตร|สาขา)", "", q)
+    hit = [n for n in known_person_names() if n in q_names]
     if not hit and PEOPLE_LIST_RE.search(q):
         return {"route": "SQL", "intent": "people", "standalone_query": q,
                 "entities": {"course_codes": [], "person_names": [], "semester": None},
