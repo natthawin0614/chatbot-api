@@ -42,15 +42,13 @@
         {"semester": "2/1", "code": "01236626", "name": "SYS ANA DE", "credits": 3, "category": "MAJOR", "plan": null},
         {"semester": "2/1", "code": "90641009", "name": "ENG INTER 1", "credits": 3, "category": "GEN-ED", "plan": null},
 
-        {"semester": "2/2", "code": "01236256", "name": "CLOUD LAB", "credits": 1, "category": "MAJOR", "plan": null,
-         "needs_human_check": "ชื่อซ้ำกับ 01236628 ในเทอมเดียวกัน อาจเป็นคนละวิชาที่ย่อชื่อเหมือนกัน"},
         {"semester": "2/2", "code": "01236616", "name": "DATA COM", "credits": 3, "category": "MAJOR", "plan": null},
         {"semester": "2/2", "code": "01236618", "name": "MOB APP DEV", "credits": 3, "category": "MAJOR", "plan": null},
         {"semester": "2/2", "code": "01236627", "name": "COM ORG OS", "credits": 3, "category": "MAJOR", "plan": null},
         {"semester": "2/2", "code": "01236630", "name": "DATABASE", "credits": 3, "category": "MAJOR", "plan": null},
         {"semester": "2/2", "code": "01236617", "name": "SEN CYB PHYS", "credits": 3, "category": "MAJOR", "plan": null},
         {"semester": "2/2", "code": "01236628", "name": "CLOUD LAB", "credits": 1, "category": "MAJOR", "plan": null,
-         "needs_human_check": "ชื่อซ้ำกับ 01236256 ในเทอมเดียวกัน"},
+         "note": "ภาพมีกล่อง CLOUD LAB 01236256 ซ้ำในเทอมนี้ ตัดออกแล้ว (18 ธ.ค. 2569): 01236256 เป็นรหัสวิชา MICROCONTROLLER AND EMBEDDED SYSTEMS ของหลักสูตร 2565 (มคอ. 2565 หน้า 5, 15) วิชาเอก 2569 ใช้รหัส 012366xx ทั้งหมด และตัดแล้วรวมได้ 138 ตรงหัวภาพ"},
         {"semester": "2/2", "code": "90641005", "name": "TEAM PROJ 2", "credits": 1, "category": "GEN-ED", "plan": null},
         {"semester": "2/2", "code": "90641010", "name": "ENG INTER 2", "credits": 3, "category": "GEN-ED", "plan": null},
 
@@ -113,6 +111,11 @@
         "สมมติฐาน: รหัสที่มีดอกจัน (90642118* กับ 90642036*) อาจไม่ถูกนับในหน่วยกิตรวม แต่ทดสอบกับเทอม 1/2 แล้วไม่ลงตัว",
         "BIOLOGY LAB 05206501 อ่านได้ (3) ซึ่งผิดปกติสำหรับวิชาแลป — ยืนยันแล้วที่ซูม 6 เท่าว่าพิมพ์ (3) จริง",
         "CHEM LAB 05106042 อ่านได้ (3) เช่นกัน"
+      ],
+      "resolved_2569_12_18": [
+        "BIOLOGY LAB 05206501 และ CHEM LAB 05106042 = 1 หน่วยกิต 1(0-3-2) ตามเอกสารหลักสูตรสองปริญญา 2566 (หน้า 6, 11, 20) — ภาพพิมพ์ (3) ผิด แก้ใน courses.json แล้ว",
+        "หลังแก้: เทอม 1/1 = 26 และ 3/1 = 24 ตรงเลขท้ายคอลัมน์ · แผน PROJECT รวม 165 ตรงหัวภาพ",
+        "ยังไม่ลงตัว: เทอม 2/2 บวกได้ 27 (พิมพ์ 24) และ 3/2 ได้ 20 (พิมพ์ 24) — รวมสองเทอมขาด 1 · แผน CO-OP 4/1 มี CO-OP (6) กับ OVRSEA TRNG (6) ไม่มีคำว่า OR แบบภาพไอโอที และคอลัมน์ 4/2 ไม่มี GEN-ED แบบแผน PROJECT จึงรวมได้ 168 (นับทั้งสองวิชา) หรือ 162 (เลือกหนึ่ง) ไม่ใช่ 165 — ต้องถามภาควิชา"
       ],
       "note": "ยังไม่บันทึกรายวิชาละเอียดเป็นแหล่งอ้างอิงหลัก จนกว่าจะมีคนตรวจข้อขัดแย้งข้างต้น — ใช้ผลจาก extracted_tier2.json ไปก่อน"
     },
