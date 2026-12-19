@@ -77,15 +77,27 @@ class AskIn(BaseModel):
     session_id: str | None = None
 
 
+# คำถามจริงยาวไม่เกินไม่กี่ร้อยตัวอักษร — กันคนวางข้อความยาวเป็นหน้า ๆ จนเปลือง token/โควตา Gemini
+MAX_MESSAGE_CHARS = int(os.getenv("MAX_MESSAGE_CHARS", "1000"))
+
+
+def read_input(body: AskIn) -> tuple[str, str]:
+    """ตรวจข้อความและห้องสนทนาก่อนส่งเข้าระบบ — คืน (ข้อความ, session_id)"""
+    text = (body.message or "").strip()
+    if not text:
+        raise HTTPException(400, "ข้อความว่าง")
+    if len(text) > MAX_MESSAGE_CHARS:
+        raise HTTPException(400, f"คำถามยาวเกินไป (สูงสุด {MAX_MESSAGE_CHARS} ตัวอักษร)")
+    sid = (body.session_id or "")[:64] or uuid.uuid4().hex[:12]
+    return text, sid
+
+
 @app.post("/api/ask")
 def api_ask(body: AskIn) -> dict:
     from app.agent.pipeline import ask
     from app.agent.state import STORE
 
-    text = (body.message or "").strip()
-    if not text:
-        raise HTTPException(400, "ข้อความว่าง")
-    sid = body.session_id or uuid.uuid4().hex[:12]
+    text, sid = read_input(body)
     state = STORE.get(sid)
 
     state.add("user", text)
@@ -115,10 +127,7 @@ def api_ask_stream(body: AskIn):
     from app.agent.state import STORE
     from app.gen.stream import ask_stream
 
-    text = (body.message or "").strip()
-    if not text:
-        raise HTTPException(400, "ข้อความว่าง")
-    sid = body.session_id or uuid.uuid4().hex[:12]
+    text, sid = read_input(body)
     state = STORE.get(sid)
     state.add("user", text)
 
