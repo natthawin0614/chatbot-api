@@ -116,7 +116,8 @@ def parse(rows) -> dict:
             "start": start, "end": end,
             "fee": int(fee) if fee.isdigit() else None,
             "pdf": (r.get("URL") or "").strip() or None,       # บางแถวมีช่องว่างนำหน้า
-            "remark": " ".join((r.get("REMARK") or "").split())[:200] or None,
+            # เพดานกว้างพอไม่ตัดหมายเหตุกลางประโยค (เดิม 200 — แบบเดียวกับคุณสมบัติ mytcas ที่ถูกตัดกลางคำ)
+            "remark": " ".join((r.get("REMARK") or "").split())[:800] or None,
         })
     projects.sort(key=lambda p: (p["family"], p["end"], p["project"]))
     return {"year": year, "projects": projects}
