@@ -293,7 +293,9 @@ def live_context(families: list[str] | None = None) -> tuple[str, list[dict]]:
                 if pj["scores"]:
                     line += " · สัดส่วนคะแนน " + " · ".join(f"{k} {v}%" for k, v in pj["scores"].items())
                 if r["round"] >= 3 and pj["condition"]:
-                    line += f" · คุณสมบัติ: {pj['condition'][:220]}"
+                    # เดิมตัด 220 ตัวอักษร — คุณสมบัติรอบ 3 ของ 2 ปริญญายาว 237 ถูกตัดกลางคำ "A-Level Ma"
+                    # (ชื่อวิชา A-Level ที่ต้องใช้หายไป) · เพดาน 800 กันแค่ข้อความผิดปกติยาวมาก
+                    line += f" · คุณสมบัติ: {pj['condition'][:800]}"
                 lines.append(line)
         parts.append("\n".join(lines))
     srcs = [{"where": f"mytcas TCAS{data['programs'][f]['tcas']} · {data['programs'][f]['name']}",
