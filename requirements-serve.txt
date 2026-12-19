@@ -1,11 +1,17 @@
 # แพ็กเกจที่ต้องใช้ตอน "เสิร์ฟ" เท่านั้น (Docker ใช้ไฟล์นี้)
 # ไม่รวมตัวอ่าน PDF / OCR / ดึงเว็บ เพราะผลพวกนั้น commit ไว้ใน store/ แล้ว
 # torch ติดตั้งแยกใน Dockerfile แบบ CPU-only (เล็กกว่ารุ่น CUDA ~2 GB)
+#
+# ล็อกรุ่นตามที่รันจริงใน container (pip freeze 20 ธ.ค. 2569) — เดิมเป็น >= ทำให้ build วันหลัง
+# อาจได้รุ่นใหม่ที่เปลี่ยน API แล้วพัง ทั้งที่โค้ดเราไม่ได้แก้อะไร · อยากอัปเกรดให้แก้เลขที่นี่แล้วทดสอบใหม่
 
-google-genai>=1.0.0
-python-dotenv>=1.0.0
-fastapi>=0.115.0
-uvicorn[standard]>=0.30.0
-sentence-transformers>=3.0.0
-numpy>=1.26
-psutil>=5.9
+google-genai==3.12.0
+python-dotenv==1.2.4
+fastapi==0.168.3
+starlette==1.11.2
+pydantic==2.14.4
+uvicorn[standard]==0.58.0
+sentence-transformers==6.3.0
+transformers==5.27.1
+numpy==2.5.5
+psutil==7.2.2

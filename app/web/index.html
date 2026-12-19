@@ -198,7 +198,7 @@ body.loading .send-btn{display:none} body.loading .stop-btn{display:grid}
 
     <div class="chat-input-wrap">
       <div class="input-row">
-        <textarea id="userInput" class="input-box" rows="1"
+        <textarea id="userInput" class="input-box" rows="1" maxlength="1000"
           placeholder="พิมพ์คำถามของคุณที่นี่..."></textarea>
         <button class="send-btn" id="sendBtn" title="ส่ง">
           <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2"
@@ -323,16 +323,17 @@ async function ask(text){
       }
       const t = finished.timing || {};
       const total = Object.values(t).reduce((a,x)=>a+x,0);
-      html += `<div class="meta"><span class="tag r-${meta?.route||''}">${meta?.route||''}</span>`
+      const route = esc(meta?.route||'');
+      html += `<div class="meta"><span class="tag r-${route}">${route}</span>`
             + `<span>${total.toFixed(1)} วินาที</span>`
-            + ((meta?.program_filter||[]).length ? `<span>${meta.program_filter.join(', ')}</span>` : '')
+            + ((meta?.program_filter||[]).length ? `<span>${esc(meta.program_filter.join(', '))}</span>` : '')
             + ((meta?.state_filled||[]).length ? `<span>จำจากบทสนทนา: ${esc(meta.state_filled.join(', '))}</span>` : '')
             + '</div>';
       const s = finished.sources || [];
       if (s.length){
         html += '<div class="srcs">แหล่งอ้างอิง:' + s.slice(0,4).map(x =>
           (x.where||'').startsWith('http')
-            ? `<div>· <a href="${x.where}" target="_blank" rel="noopener">${esc(x.where.slice(0,74))}…</a></div>`
+            ? `<div>· <a href="${esc(x.where).replace(/"/g,'&quot;')}" target="_blank" rel="noopener">${esc(x.where.slice(0,74))}…</a></div>`
             : `<div>· ${esc(x.where)}${x.verified ? ' ✓' : ''}</div>`).join('') + '</div>';
       }
     }
@@ -346,7 +347,12 @@ async function ask(text){
       body: JSON.stringify({message:text, session_id:sessionId}),
       signal: controller.signal,
     });
-    if (!res.ok) throw new Error('เซิร์ฟเวอร์ตอบ ' + res.status);
+    if (!res.ok){
+      // เช่น 400 "คำถามยาวเกินไป" — แสดงข้อความภาษาไทยจากเซิร์ฟเวอร์แทนเลขสถานะ
+      let detail = '';
+      try { detail = (await res.json()).detail || ''; } catch(e){}
+      throw new Error(typeof detail === 'string' && detail ? detail : 'เซิร์ฟเวอร์ตอบ ' + res.status);
+    }
 
     const reader = res.body.getReader();
     const dec = new TextDecoder();

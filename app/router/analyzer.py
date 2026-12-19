@@ -136,6 +136,18 @@ def program_list() -> str:
 
 
 @lru_cache(maxsize=1)
+def program_ids() -> frozenset[str]:
+    """รหัสหลักสูตรที่มีจริงในทะเบียน — ใช้กรองรหัสที่ LLM แต่งขึ้นเอง"""
+    if not DB_PATH.exists():
+        return frozenset()
+    con = sqlite3.connect(DB_PATH)
+    try:
+        return frozenset(r[0] for r in con.execute("SELECT program_id FROM programs"))
+    finally:
+        con.close()
+
+
+@lru_cache(maxsize=1)
 def people_list() -> str:
     """
     รายชื่อในทะเบียนให้ router ดู (entity linking) — เดิม router ไม่รู้ว่าทะเบียนมีใครบ้าง
@@ -219,6 +231,10 @@ def analyze(query: str, history: list[dict] | None = None,
                 "sub_queries": [], "confidence": 0.3,
                 "decided_by": f"router ล้มเหลว ({msg.splitlines()[0][:60]}) — ถอยไป VECTOR"}
 
+    # LLM อาจแต่งรหัสหลักสูตรที่ไม่มีจริง (หรือถูกผู้ใช้หลอกให้ใส่ข้อความแปลก ๆ) — เก็บเฉพาะรหัสในทะเบียน
+    known = program_ids()
+    if known:
+        data["program_filter"] = [p for p in data.get("program_filter") or [] if p in known]
     data.setdefault("entities", {})
     data.setdefault("sub_queries", [])
     data.setdefault("needs_image", False)
