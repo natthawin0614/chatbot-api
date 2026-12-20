@@ -209,7 +209,10 @@ def ask_stream(query: str, state=None, use_rerank: bool = True):
             sources = feesrc + sources
         ctx = "\n\n".join(blocks)
         notes.append(f"แตกเป็น {len(subs)} คำถามย่อย")
-        extra_rule = "10. เป็นการเทียบหลายหลักสูตร ให้สรุปเป็นตารางเทียบกัน\n"
+        # เส้นนี้ใช้ทั้งคำถามเทียบหลักสูตร และคำถามหลายเรื่องในข้อความเดียว — เดิมสั่ง "เป็นการเทียบ" เสมอ
+        # คำถามสองเรื่องที่ไม่ได้เทียบอะไรจึงถูกบังคับให้ตอบเป็นตารางเทียบ
+        extra_rule = ("10. ถ้าเป็นการเทียบหลายหลักสูตร ให้สรุปเป็นตารางเทียบกัน\n"
+                      "11. ถ้าผู้ใช้ถามหลายคำถาม ให้ตอบครบทุกข้อ แยกเป็นหัวข้อตามลำดับที่ถาม\n")
     elif route == "LIVE_WEB" and has_live((live := facts_context(a.get("program_filter") or [],
                                                                  ["fee", "admission", "dates"]))[0]):
         # ข้อมูลสดจาก mytcas (จำนวนรับ/โครงการ/เกณฑ์คะแนน ปีล่าสุด) — ดู app/retrieve/mytcas.py
