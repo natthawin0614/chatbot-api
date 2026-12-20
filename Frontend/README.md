@@ -20,3 +20,11 @@ Keep the existing Pi .env and cloudflared service configuration when updating.
 The streaming hook handles session, status, meta, delta, clarify, done, error,
 and end events. Markdown tables use react-markdown and remark-gfm; raw HTML
 is not executed. Conversation state remains on the backend.
+
+## หน้าตา (ตามแบบ Figma "AI Chatbot UI")
+- หน้าเริ่ม (`StartScreen`) → พอถามคำแรกเปลี่ยนเป็นหน้าแชต (`Chatbotwindow`)
+- เมนูฟันเฟือง (`SettingsMenu`): Dark mode · วิธีใช้ · เริ่มบทสนทนาใหม่
+- สีทั้งหมดอยู่ใน `src/style.css` บนสุด (ตรงกับตัวแปร Figma "NongAuan Theme" ชุด Light/… และ Dark/…)
+  โหมดมืดสลับด้วย `data-theme="dark"` บน `<html>` และจำค่าที่เลือกไว้ใน localStorage (`iote_theme`)
+- โลโก้ภาควิชา: export ชิ้น "KMITL Logo" จาก Figma เป็น `src/assets/iote-logo.svg` (หรือ .png)
+  แล้ว build ใหม่ จะขึ้นในหน้าเริ่มเอง — ถ้าไม่มีไฟล์จะแสดงชื่อ NongAuanIoT แทน

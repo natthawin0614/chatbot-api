@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import type { Message } from '../types/chat';
 const message = (role: Message['role'], text: string): Message => ({id: crypto.randomUUID(), role, text, time: new Date().toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'})});
-const greeting = () => message('bot', 'สวัสดีครับ ผม **NongAuanIoT** ผู้ช่วย AI ประจำภาควิชา IoTE KMITL 👋\n\nถามเรื่องหลักสูตร รายวิชา หน่วยกิต การรับสมัคร หรืออาจารย์ได้เลยครับ\n\nทุกคำตอบมีแหล่งอ้างอิงกำกับ ถ้าไม่มีข้อมูลผมจะบอกตรง ๆ ไม่เดาให้ครับ');
+// ข้อความต้อนรับย้ายไปเป็นหน้าเริ่ม (StartScreen) — ห้องแชตเริ่มว่าง
 export function useChatStream() {
-  const [messages,setMessages] = useState<Message[]>([greeting()]);
+  const [messages,setMessages] = useState<Message[]>([]);
   const [busy,setBusy] = useState(false);
   const control = useRef<AbortController | null>(null);
   const sid = useRef<string | null>(null);
@@ -57,7 +57,7 @@ export function useChatStream() {
     if(control.current) return; setBusy(true);
     try {
       if(sid.current) {const r=await fetch(api('/api/reset'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:'',session_id:sid.current})}); if(!r.ok) throw new Error('ล้างบทสนทนาไม่สำเร็จ')}
-      sid.current=null; try {localStorage.removeItem('iote_sid')} catch {} setMessages([greeting()]);
+      sid.current=null; try {localStorage.removeItem('iote_sid')} catch {} setMessages([]);
     } catch {setMessages(ms=>[...ms,message('bot','ล้างบทสนทนาไม่สำเร็จ กรุณาลองใหม่')])}
     finally {setBusy(false)}
   }
