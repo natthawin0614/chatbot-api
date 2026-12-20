@@ -35,7 +35,18 @@ button:disabled{opacity:.5;cursor:default}
 /* ── โครงหน้า ── */
 .app{position:relative;height:100dvh;display:flex;flex-direction:column;overflow:hidden;overflow:clip}
 .glow{position:absolute;inset:0;pointer-events:none;z-index:0;opacity:var(--glow-opacity)}
-.glow span{position:absolute;border-radius:50%}
+.glow span{position:absolute;border-radius:50%;will-change:transform}
+/* แสงส้มลอยช้า ๆ — สองวงคนละจังหวะ จะได้ไม่ดูวนซ้ำ (ปิดเองถ้าผู้ใช้ตั้ง Reduce motion) */
+.glow-strong{animation:drift-a 16s ease-in-out infinite alternate}
+.glow-soft{animation:drift-b 12s ease-in-out infinite alternate}
+@keyframes drift-a{
+  0%{transform:translate(0,0) scale(1)}
+  50%{transform:translate(240px,-110px) scale(1.2)}
+  100%{transform:translate(-200px,-40px) scale(.9)}}
+@keyframes drift-b{
+  0%{transform:translate(0,0) scale(1)}
+  50%{transform:translate(-260px,-160px) scale(1.3)}
+  100%{transform:translate(180px,-80px) scale(1.1)}}
 .glow-strong{width:414px;height:414px;left:calc(50% - 280px);bottom:-200px;background:var(--glow-strong);filter:blur(150px)}
 .glow-soft{width:280px;height:280px;left:calc(50% - 20px);bottom:0;background:var(--glow-soft);filter:blur(100px)}
 .topbar,.main,.composer{position:relative;z-index:1}
@@ -167,4 +178,4 @@ button:disabled{opacity:.5;cursor:default}
   .glow-strong{width:331px;height:331px;left:calc(50% - 218px)}
   .glow-soft{width:224px;height:224px;left:calc(50% - 6px)}
 }
-@media (prefers-reduced-motion:reduce){.dots i{animation:none;opacity:.6}body{transition:none}}
+@media (prefers-reduced-motion:reduce){.dots i{animation:none;opacity:.6}body{transition:none}.glow span{animation:none}}
