@@ -310,7 +310,8 @@ def validate(data: dict, query: str) -> dict:
       person_names   → แปลงเป็นชื่อในทะเบียน ไม่ตรงใครเลยก็ตัดทิ้ง
       fact_topics    → เฉพาะหัวข้อที่รู้จัก ว่างก็เดาจากคำในคำถาม
     """
-    from app.router.fastpath import COMPARE_RE, fact_topics, known_course_codes
+    from app.router.fastpath import (COMPARE_RE, NOT_COURSE_CODE_RE, fact_topics,
+                                     known_course_codes)
 
     known = program_ids()
     if known:
@@ -319,7 +320,23 @@ def validate(data: dict, query: str) -> dict:
     data["entities"] = ent
     codes = known_course_codes()
     if codes and ent.get("course_codes"):
-        ent["course_codes"] = [c for c in ent["course_codes"] if c in codes]
+        # รหัสหน้าตาแบบ สจล. (01xxxxxx) ที่ไม่มีในทะเบียนเก็บไว้ — ให้ค้นแล้วตอบว่าไม่พบ ไม่ใช่ถามกลับ (T01)
+        looks_like = not NOT_COURSE_CODE_RE.search(query)
+        ent["course_codes"] = [c for c in ent["course_codes"]
+                               if c in codes or (looks_like and re.fullmatch(r"01\d{6}", c))]
+    # ภาคเรียนต้องเป็น "ปี/เทอม" (1/2) หรือ "ALL" — Gemini บางครั้งส่ง "1" มา แล้วค้นทะเบียนได้ว่างเปล่า (M08)
+    sem = ent.get("semester")
+    if sem and sem != "ALL" and not re.fullmatch(r"\d/\d", str(sem).strip()):
+        ent["semester"] = None
+    # "ปี 1 ทั้งปีเรียนรวมกี่หน่วยกิต" — ถามหน่วยกิตรวมของหลักสูตร ไม่ได้ถามวิชาใดวิชาหนึ่ง
+    # Gemini บางครั้งให้ intent=course + ชื่อวิชา แล้วได้แค่วิชาเดียวมาตอบ (eval M08 พังรอบ 20 ธ.ค.)
+    # กฎเดิม (หน่วยกิตรวม) ตอบถูกเสมอ → ถ้าถามหน่วยกิต รู้หลักสูตร และไม่เอ่ยถึงวิชาหรือรหัสวิชา ให้ใช้ทะเบียนหลักสูตร
+    if "หน่วยกิต" in query and data["program_filter"] and "วิชา" not in query \
+            and not ent.get("course_codes") and data.get("route") in ("SQL", "VECTOR"):
+        data["route"], data["intent"] = "SQL", "program"
+        ent["course_names"] = []
+        if ent.get("semester") == "ALL":   # ไม่ได้ขอรายชื่อวิชาทุกเทอม แค่ถามยอดหน่วยกิต (ตรงกับกฎเดิมที่ตอบถูก)
+            ent["semester"] = None
     if ent.get("person_names"):
         matched = [m for m in (_match_person(n) for n in ent["person_names"]) if m]
         ent["person_names"] = list(dict.fromkeys(matched))
