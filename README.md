@@ -121,13 +121,27 @@ python -m pipeline.index.build_db    # รวมลง SQLite ไฟล์เด
 
 ครั้งแรกจะดาวน์โหลดโมเดล embedding ~1.1 GB อัตโนมัติ
 
-### 5. เปิดเซิร์ฟเวอร์
+### 5. สร้างหน้าเว็บ (ครั้งแรก และทุกครั้งที่แก้ `Frontend/`)
+
+ต้องมี [Node.js](https://nodejs.org/) 20 ขึ้นไป
+
+```bash
+cd Frontend
+npm ci
+npm run build
+cd ..
+```
+
+### 6. เปิดเซิร์ฟเวอร์
 
 ```bash
 python -m app.main
 ```
 
 รอ 30–40 วินาที (โหลดโมเดลครั้งเดียว) แล้วเปิด <http://localhost:8000>
+
+> แก้หน้าเว็บแล้วอยากเห็นผลทันทีโดยไม่ต้อง build ซ้ำ: เปิดเซิร์ฟเวอร์ตามขั้น 6 ค้างไว้
+> แล้วอีกหน้าต่างหนึ่งรัน `cd Frontend` → `npm run dev` แล้วเปิด <http://localhost:5173> แทน
 
 ---
 
