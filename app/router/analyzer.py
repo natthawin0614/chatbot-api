@@ -31,7 +31,8 @@ DB_PATH = ROOT / "store" / "iote.db"
 MAX_HISTORY = 3      # ยาวกว่านี้คุณภาพการเขียนคำถามใหม่จะแย่ลง ไม่ใช่ดีขึ้น
 
 ROUTES = ["NO_RETRIEVAL", "SQL", "VECTOR", "MULTI", "LIVE_WEB", "CLARIFY"]
-INTENTS = ["course", "program", "admission", "people", "facility", "career", "smalltalk"]
+INTENTS = ["course", "program", "admission", "people", "facility", "career", "smalltalk", "facts"]
+FACT_TOPICS = ["fee", "admission", "dates", "duration", "contact"]
 
 SCHEMA = {
     "type": "object",
@@ -49,6 +50,8 @@ SCHEMA = {
                 "person_names": {"type": "array", "items": {"type": "string"}},
                 "semester": {"type": "string"},
                 "plan": {"type": "string", "description": "PROJECT หรือ CO-OP ถ้าคำถามระบุแผนการเรียน"},
+                "fact_topics": {"type": "array", "items": {"type": "string", "enum": FACT_TOPICS},
+                                "description": "เมื่อ intent=facts: หัวข้อที่ถาม"},
             },
         },
         "needs_image": {"type": "boolean"},
@@ -74,10 +77,22 @@ INSTRUCTION = """คุณคือตัวจัดเส้นทางคำ
                  รายชื่ออาจารย์ทั้งหมด (intent=people และ person_names ว่าง)
                  ถามถึงอาจารย์คนใดคนหนึ่ง รวมถึงขอดูรูป/หน้าตา (intent=people, needs_image=true)
                  ถามวิชาด้วยชื่อแทนรหัส เช่น "วิชา IoT Lab เรียนเทอมไหน" → ใส่ entities.course_names
-- VECTOR       : ถามเนื้อความบรรยาย เช่น จุดเด่นหลักสูตร จบไปทำงานอะไร ปรัชญา คุณสมบัติผู้สมัคร
+                 ถามหน่วยกิตของวิชาเดียว ("วิชาคณิตกี่หน่วยกิต") ≠ หน่วยกิตรวมหลักสูตร → intent=course + course_names
+                 ข้อเท็จจริงของหลักสูตรในภาควิชานี้ → intent=facts และใส่ entities.fact_topics:
+                   fee=ค่าเทอม/ค่าธรรมเนียมการศึกษา · admission=จำนวนรับ เกณฑ์/สัดส่วนคะแนน รอบ TCAS portfolio โควตา
+                   dates=วันเปิด-ปิดรับสมัคร ค่าสมัคร · duration=เรียนกี่ปี ได้ปริญญาอะไร
+                   (หน่วยกิตรวมของหลักสูตร ไม่ใช่ facts → intent=program เพราะตาราง facts ไม่มีหน่วยกิต)
+                   contact=ที่ตั้ง/ตึกของภาควิชา เบอร์ อีเมล ไลน์ เพจของภาควิชา
+                 ห้ามใช้ facts กับ: ค่าใช้จ่ายอื่น (ทำโปรเจกต์ ค่าหอ ค่าครองชีพ) · คำว่า line ที่ไม่ใช่ไลน์ติดต่อ
+                 (เช่น line follower robot) · ที่ตั้งห้องแล็บ/หอพัก · ข้อมูลของมหาวิทยาลัยอื่น → ใช้ VECTOR
+- VECTOR      : ถามเนื้อความบรรยาย เช่น จุดเด่นหลักสูตร จบไปทำงานอะไร ปรัชญา คุณสมบัติผู้สมัคร
 - MULTI        : ต้องเทียบหลายหลักสูตร หรือมีหลายคำถามในประโยคเดียว — ให้แตกเป็น sub_queries
                  คำถามเชิงเทียบ ("ต่างกันยังไง" "ต่างจาก...ยังไง" "อันไหนดีกว่า" "เทียบ") ต้องเป็น MULTI เสมอ
                  และต้องมี sub_queries อย่างน้อยหนึ่งข้อต่อแต่ละฝั่งที่เทียบ
+                 ถามสองเรื่องขึ้นไปในข้อความเดียว (เช่น "เรียนยากไหม ส่วนฝึกงานต้องทำที่ไหน"
+                 "เรียนเกี่ยวกับอะไร แล้วจบไปทำงานอะไร") ต้องเป็น MULTI เสมอ — sub_queries ข้อละหนึ่งเรื่อง
+                 เขียนให้แต่ละข้ออ่านเข้าใจได้ในตัวเอง ไม่เกิน 4 ข้อ
+                 ถ้าถามเรื่องเดียวแต่ยาว ไม่ต้องแตก
                  ถ้าพูดถึงหลักสูตร "ปกติ" ให้หมายถึง ป.ตรี วิศวกรรมระบบไอโอทีและสารสนเทศ 2569
                  ตัวอย่าง "หลักสูตรควบ 2 ปริญญาต่างจากปกติยังไง" → sub_queries =
                  ["โครงสร้างหลักสูตร หน่วยกิต และจุดเด่นของหลักสูตรควบ 2 ปริญญา ไอโอที+ฟิสิกส์",
@@ -177,6 +192,7 @@ def analyze(query: str, history: list[dict] | None = None,
     history: [{"role": "user"|"assistant", "text": "..."}] เรียงเก่า→ใหม่
     คืน dict ตาม SCHEMA เสมอ ถ้าเรียก LLM ไม่ได้จะถอยไปเส้น VECTOR ซึ่งปลอดภัยที่สุด
     """
+    from app.router.fastpath import legacy_route, rule_hints
     from app.router.fastpath import route as fast_route
 
     # คำถามที่อ้างถึงบทสนทนาก่อนหน้าต้องให้ LLM เขียนใหม่ ใช้กฎตัดสินเองไม่ได้
@@ -191,12 +207,25 @@ def analyze(query: str, history: list[dict] | None = None,
         quick.setdefault("reason", quick.get("decided_by", ""))
         return quick
 
-    client, types = _client()
-    if client is None:
+    def fallback(why: str) -> dict:
+        # Gemini ใช้ไม่ได้ → ใช้กฎชุดเต็มแบบเดิมช่วยเลือกเส้น (ผิดบ้างแต่ดีกว่าค้นเอกสารอย่างเดียว)
+        # ยกเว้นคำถามที่อ้างประวัติ ซึ่งกฎเขียนใหม่ไม่ได้ → ค้นเอกสารด้วยประโยคเดิม
+        old = None if (history and context_dependent) else legacy_route(query)
+        if old:
+            old.setdefault("sub_queries", [])
+            old["decided_by"] = f"{why} — ใช้กฎสำรอง ({old.get('decided_by', '')})"
+            return old
         return {"standalone_query": query, "route": "VECTOR", "intent": "program",
                 "program_filter": [], "entities": {}, "needs_image": False,
                 "sub_queries": [], "confidence": 0.3,
-                "decided_by": "ไม่มี API key — ถอยไปเส้น VECTOR"}
+                "decided_by": f"{why} — ถอยไปเส้น VECTOR"}
+
+    client, types = _client()
+    if client is None:
+        return fallback("ไม่มี API key")
+
+    # คำนวณเวกเตอร์ของคำถามบนเครื่องไปพร้อมกับรอ Gemini — ถ้าได้เส้นค้นเอกสารจะใช้ซ้ำจากแคชทันที
+    _warm_embedding(query)
 
     model_override = model
     model = model or os.getenv("GEMINI_MODEL_ROUTER", "gemini-3.5-flash-lite")
@@ -215,7 +244,7 @@ def analyze(query: str, history: list[dict] | None = None,
     # แนบวิชาที่ความหมายใกล้คำถาม (ค้นบนเครื่อง ~0.15 วิ) — ใส่ใน contents ไม่ใช่ system prompt
     # เพื่อให้ system prompt คงที่ทุกครั้ง Gemini จะได้แคชไว้
     from app.retrieve.course_match import router_hint
-    contents = f"{convo}{router_hint(query)}คำถามล่าสุด: {query}"
+    contents = f"{convo}{router_hint(query)}{rule_hints(query)}คำถามล่าสุด: {query}"
     try:
         if model_override:
             resp = client.models.generate_content(model=model, contents=contents, config=cfg)
@@ -225,20 +254,86 @@ def analyze(query: str, history: list[dict] | None = None,
             resp, model = generate_fast(contents, cfg)
         data = json.loads(resp.text)
     except Exception as exc:  # noqa: BLE001
-        msg = str(exc)
-        return {"standalone_query": query, "route": "VECTOR", "intent": "program",
-                "program_filter": [], "entities": {}, "needs_image": False,
-                "sub_queries": [], "confidence": 0.3,
-                "decided_by": f"router ล้มเหลว ({msg.splitlines()[0][:60]}) — ถอยไป VECTOR"}
+        msg = (str(exc).splitlines() or [""])[0][:60]
+        return fallback(f"router ล้มเหลว ({msg})")
 
-    # LLM อาจแต่งรหัสหลักสูตรที่ไม่มีจริง (หรือถูกผู้ใช้หลอกให้ใส่ข้อความแปลก ๆ) — เก็บเฉพาะรหัสในทะเบียน
+    validate(data, query)
+    data["decided_by"] = f"llm:{model}"
+    return data
+
+
+def _warm_embedding(query: str) -> None:
+    import threading
+
+    def run() -> None:
+        try:
+            from app.retrieve.hybrid import embed_query
+            embed_query(query)
+        except Exception:  # noqa: BLE001 — แค่เตรียมล่วงหน้า พลาดก็ค้นตามปกติ
+            pass
+    threading.Thread(target=run, daemon=True).start()
+
+
+@lru_cache(maxsize=1)
+def person_names_full() -> tuple[str, ...]:
+    """ชื่อ-นามสกุลอาจารย์ในทะเบียน (ไม่มีคำนำหน้า) — ใช้ตรวจชื่อที่ Gemini ส่งมา"""
+    strip = re.compile(r"^((นางสาว|น\.ส|ศ|รศ|ผศ|อ|ดร|นาย|นาง)\.?\s*)+")
+    if not DB_PATH.exists():
+        return ()
+    con = sqlite3.connect(DB_PATH)
+    try:
+        return tuple(strip.sub("", r[0] or "").strip() for r in con.execute("SELECT name_th FROM people"))
+    finally:
+        con.close()
+
+
+def _match_person(name: str) -> str | None:
+    """ชื่อที่ Gemini ส่งมา → ชื่อในทะเบียน (ตรง / เป็นส่วนหนึ่ง / สะกดใกล้เคียง) ไม่เจอคืน None"""
+    import difflib
+    name = re.sub(r"^((อาจารย์|อ\.|ดร\.|ผศ\.|รศ\.|ศ\.)\s*)+", "", (name or "").strip())
+    if len(name) < 2:
+        return None
+    full = person_names_full()
+    for n in full:
+        if name == n or name in n.split() or (len(name) >= 4 and name in n):
+            return n
+    firsts = {n.split()[0]: n for n in full if n.split()}
+    close = difflib.get_close_matches(name.split()[0], list(firsts), n=1, cutoff=0.75)
+    return firsts[close[0]] if close else None
+
+
+def validate(data: dict, query: str) -> dict:
+    """
+    ตรวจสิ่งที่ Gemini ดึงออกมากับทะเบียน — LLM อาจแต่งค่าที่ไม่มีจริง หรือถูกผู้ใช้หลอกให้ใส่ข้อความแปลก ๆ
+      program_filter → เฉพาะรหัสหลักสูตรที่มีจริง
+      course_codes   → เฉพาะรหัสวิชาที่มีจริง (เลข 8 หลักอื่นอาจเป็นเบอร์โทร)
+      person_names   → แปลงเป็นชื่อในทะเบียน ไม่ตรงใครเลยก็ตัดทิ้ง
+      fact_topics    → เฉพาะหัวข้อที่รู้จัก ว่างก็เดาจากคำในคำถาม
+    """
+    from app.router.fastpath import COMPARE_RE, fact_topics, known_course_codes
+
     known = program_ids()
     if known:
         data["program_filter"] = [p for p in data.get("program_filter") or [] if p in known]
-    data.setdefault("entities", {})
+    ent = data.setdefault("entities", {}) or {}
+    data["entities"] = ent
+    codes = known_course_codes()
+    if codes and ent.get("course_codes"):
+        ent["course_codes"] = [c for c in ent["course_codes"] if c in codes]
+    if ent.get("person_names"):
+        matched = [m for m in (_match_person(n) for n in ent["person_names"]) if m]
+        ent["person_names"] = list(dict.fromkeys(matched))
+    # ถามหน่วยกิต → ทะเบียนหลักสูตรตอบ (ตาราง facts ไม่มีหน่วยกิตของ ป.ตรีปกติ/สองปริญญา)
+    if data.get("intent") == "facts" and "หน่วยกิต" in query:
+        data["intent"] = "program"
+    if data.get("intent") == "facts":
+        topics = [t for t in ent.get("fact_topics") or [] if t in FACT_TOPICS]
+        ent["fact_topics"] = topics or fact_topics(query)
+        # ถามเทียบ → แสดงทุกหลักสูตร และห้ามเติมหลักสูตรที่คุยค้างจากบทสนทนา (state.fill_gaps)
+        if len(data["program_filter"]) >= 2 or COMPARE_RE.search(query) or "กว่า" in query:
+            data["program_filter"], data["all_programs"] = [], True
     data.setdefault("sub_queries", [])
     data.setdefault("needs_image", False)
-    data["decided_by"] = f"llm:{model}"
     return data
 
 

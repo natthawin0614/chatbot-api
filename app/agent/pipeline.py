@@ -469,7 +469,9 @@ def asked_facts(a: dict, query: str) -> tuple[str, list[dict]]:
     """
     from app.router.fastpath import fact_topics
 
-    topics = [t for t in fact_topics(query) if t in ("fee", "admission", "dates")]
+    # ที่ติดต่อ/ระยะเวลาเรียนด้วย — กฎข้อเท็จจริงไม่ได้ตัดสินเส้นเองแล้ว (20 ธ.ค.) ถ้า Gemini เลือกค้นเอกสาร
+    # ต้องยังได้ตารางนี้ไปด้วย แนบเกินไม่เสียหาย (LLM ไม่ใช้ถ้าไม่เกี่ยว) แต่แนบขาดแล้วตอบไม่ได้
+    topics = [t for t in fact_topics(query) if t in ("fee", "admission", "dates", "duration", "contact")]
     if not topics:
         return "", []
     progs = a.get("program_filter") or []

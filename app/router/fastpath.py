@@ -1,13 +1,12 @@
 """
 ตัดสินเส้นทางด้วยกฎง่าย ๆ ก่อนเรียก LLM — ประหยัดทั้งเวลาและโควตา
 
-คำถามจำนวนไม่น้อยตัดสินได้ทันทีโดยไม่ต้องให้โมเดลคิด:
-  * มีรหัสวิชา 8 หลัก → ไปเส้น SQL แน่นอน ไม่มีทางเป็นอย่างอื่น
-  * ทักทายหรือถามว่าคุณคือใคร → ไม่ต้องค้นอะไรเลย
-  * ถามชื่ออาจารย์ที่มีในทะเบียน → ไปเส้น SQL
-
-ที่เหลือค่อยส่งให้ตัววิเคราะห์ด้วย LLM
-ประมาณว่าราว 15-20% ของคำถามจริงจบได้ที่ชั้นนี้ โดยใช้เวลาไม่ถึง 5 มิลลิวินาที
+ตั้งแต่ 20 ธ.ค. 2569 กฎ "ตัดสินเอง" เหลือ 3 แบบที่ผิดไม่ได้ด้วยโครงสร้างคำถาม (ดู route())
+  * ทักทายล้วน ๆ · รหัสวิชา 8 หลักที่มีจริง · ระบุทั้งเทอมและหลักสูตร
+กฎจับคำอื่น ๆ ไม่ได้ลบ แต่ใช้ 2 ทาง:
+  * rule_hints()   — ส่งสิ่งที่จับคำเจอให้ Gemini เป็นคำใบ้ (Gemini ตัดสินจากความหมายเอง)
+  * legacy_route() — กฎชุดเต็มแบบเดิม ใช้เฉพาะตอนเรียก Gemini ไม่ได้
+ทดสอบกรณีที่กฎเคยพลาด: python -m eval.test_router_rules
 """
 from __future__ import annotations
 
@@ -238,8 +237,104 @@ def _after_greeting(q: str) -> str:
     return _POLITE_RE.sub("", rest).strip()
 
 
+@lru_cache(maxsize=1)
+def known_course_codes() -> frozenset[str]:
+    """รหัสวิชาที่มีจริงในทะเบียน — เลข 8 หลักอื่น (เบอร์โทร รหัสนักศึกษา) ไม่ใช่รหัสวิชา"""
+    if not DB_PATH.exists():
+        return frozenset()
+    con = sqlite3.connect(DB_PATH)
+    try:
+        return frozenset(r[0] for r in con.execute("SELECT DISTINCT code FROM courses") if r[0])
+    finally:
+        con.close()
+
+
 def route(query: str) -> dict | None:
-    """คืน dict เส้นทางถ้าตัดสินได้ทันที ไม่งั้นคืน None ให้ไปต่อที่ LLM"""
+    """
+    กฎที่ "ตัดสินเอง" — เหลือเฉพาะ 3 แบบที่ผิดไม่ได้ด้วยโครงสร้างของคำถาม (ตัดสินใหม่ 20 ธ.ค. 2569)
+      1. ทักทายล้วน ๆ ไม่มีคำถามต่อท้าย
+      2. มีรหัสวิชา 8 หลักที่มีจริงในทะเบียน
+      3. ระบุทั้งภาคเรียน + หลักสูตร + คำว่าเรียน/วิชา
+    กฎจับคำอื่น ๆ (ค่าเทอม อาชีพ ชื่ออาจารย์ ฯลฯ) เคยตัดสินผิดเพราะภาษาไทยไม่มีเว้นวรรค
+    เช่น "line follower robot" → ตอบเบอร์ติดต่อ, "ประธานนักศึกษา" → ประวัติอาจารย์ชื่อประธาน
+    ตอนนี้กฎพวกนั้นเป็นแค่ "คำใบ้" ให้ Gemini (rule_hints) และเป็นตัวสำรองตอน Gemini ล่ม (legacy_route)
+    คืน None = ให้ Gemini ตัดสิน
+    """
+    q = query.strip()
+    if not q:
+        return None
+
+    if GREETING_RE.match(q) and len(q) < 30 and not COURSE_CODE_RE.search(q) \
+            and not _after_greeting(q):
+        return {"route": "NO_RETRIEVAL", "intent": "smalltalk", "standalone_query": q,
+                "entities": {}, "program_filter": [], "needs_image": False,
+                "confidence": 0.95, "decided_by": "fastpath:ทักทาย"}
+
+    # สองคำถามในประโยคเดียว → ให้ Gemini แตกเป็นคำถามย่อย แม้มีรหัสวิชาก็ตาม
+    if multi_question(q):
+        return None
+
+    known = known_course_codes()
+    codes = [c for c in COURSE_CODE_RE.findall(q) if not known or c in known]
+    if codes:
+        return {"route": "SQL", "intent": "course", "standalone_query": q,
+                "entities": {"course_codes": codes, "person_names": [],
+                             "semester": detect_semester(q), "plan": detect_plan(q)},
+                "program_filter": detect_program(q), "needs_image": False,
+                "confidence": 0.99, "decided_by": "fastpath:พบรหัสวิชา 8 หลัก"}
+
+    sem = detect_semester(q)
+    progs = detect_program(q)
+    if sem and progs and re.search(r"(เรียน|วิชา|หน่วยกิต|ลงทะเบียน|ตาราง)", q) \
+            and not fact_topics(q) and not CAREER_RE.search(q):
+        return {"route": "SQL", "intent": "course", "standalone_query": q,
+                "entities": {"course_codes": [], "person_names": [], "semester": sem,
+                             "plan": detect_plan(q)},
+                "program_filter": progs, "needs_image": False,
+                "confidence": 0.92,
+                "decided_by": f"fastpath:ระบุเทอม {sem} + หลักสูตร {progs[0]}"}
+    return None
+
+
+def rule_hints(query: str) -> str:
+    """
+    สิ่งที่กฎจับคำเจอ ส่งให้ Gemini เป็นข้อมูลประกอบ — ไม่ใช่คำสั่ง
+    บอกชัดว่าอาจผิด เพราะกฎพวกนี้ดูแค่คำ ไม่ดูความหมาย
+    """
+    q = query.strip()
+    bits = []
+    topics = fact_topics(q)
+    if topics:
+        names = {"fee": "ค่าเทอม/ค่าใช้จ่าย", "admission": "การรับสมัคร/จำนวนรับ/คะแนน",
+                 "dates": "วันรับสมัคร", "duration": "ระยะเวลาเรียน/ปริญญา", "contact": "ที่ตั้ง/ช่องทางติดต่อ"}
+        bits.append("พบคำที่อาจเกี่ยวกับ: " + ", ".join(names[t] for t in topics)
+                    + f" (fact_topics ที่เป็นไปได้: {', '.join(topics)})")
+    q_names = re.sub(r"ประธาน(หลักสูตร|สาขา)", "", q)
+    hit = [n for n in known_person_names() if n in q_names]
+    if hit:
+        bits.append("พบคำที่ตรงกับชื่ออาจารย์: " + ", ".join(hit[:3])
+                    + " (บางชื่อเป็นคำทั่วไปด้วย เช่น ประธาน สาหร่าย — ดูว่าผู้ใช้หมายถึงอาจารย์จริงไหม)")
+    progs = detect_program(q)
+    if progs:
+        bits.append("หลักสูตรที่อาจหมายถึง: " + ", ".join(progs))
+    sem = detect_semester(q)
+    if sem:
+        bits.append(f"ภาคเรียนที่อาจหมายถึง: {sem} (ปี/เทอม)")
+    unknown = [c for c in COURSE_CODE_RE.findall(q) if c not in known_course_codes()]
+    if unknown:
+        bits.append(f"เลข 8 หลัก {', '.join(unknown)} ไม่ใช่รหัสวิชาในทะเบียน (อาจเป็นเบอร์โทร/รหัสนักศึกษา)")
+    if not bits:
+        return ""
+    return ("คำใบ้จากการจับคำอัตโนมัติ (อาจผิด — ตัดสินจากความหมายของทั้งประโยคเอง "
+            "ถ้าคำนั้นไม่ได้หมายถึงเรื่องดังกล่าวให้ไม่ต้องสนใจ):\n"
+            + "\n".join(f"  - {b}" for b in bits) + "\n\n")
+
+
+def legacy_route(query: str) -> dict | None:
+    """
+    กฎชุดเต็มแบบเดิม — ใช้เฉพาะตอนเรียก Gemini ไม่ได้ (ไม่มี key / โควตาหมด / ล่ม)
+    ผิดบ้างแต่ยังดีกว่าส่งทุกคำถามไปค้นเอกสารอย่างเดียว
+    """
     q = query.strip()
     if not q:
         return None
