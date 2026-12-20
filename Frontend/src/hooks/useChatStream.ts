@@ -17,7 +17,11 @@ export function useChatStream() {
     setMessages(ms=>[...ms.map(m=>m.id===choiceId?{...m,used:true}:m),message('user',text),bot]);
     try {
       const res=await fetch(api('/api/ask/stream'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:text,session_id:sid.current}),signal:controller.signal});
-      if(!res.ok || !res.body) throw new Error('เซิร์ฟเวอร์ตอบ '+res.status);
+      if(!res.ok || !res.body) {
+        // เช่น 400 "คำถามยาวเกินไป" — แสดงข้อความภาษาไทยจากเซิร์ฟเวอร์แทนเลขสถานะ
+        let detail:unknown=''; try {detail=(await res.json()).detail} catch {}
+        throw new Error(typeof detail==='string' && detail ? detail : 'เซิร์ฟเวอร์ตอบ '+res.status);
+      }
       const reader=res.body.getReader(); const decoder=new TextDecoder(); let buffer='';
       const consume=(frame:string) => {
         const data=frame.split(/\r?\n/).filter(l=>l.startsWith('data:')).map(l=>l.slice(5).trimStart()).join('\n');
@@ -28,6 +32,7 @@ export function useChatStream() {
           case 'status': update(bot.id,{status:ev.text}); break;
           case 'meta': update(bot.id,{route:ev.route,program_filter:ev.program_filter,state_filled:ev.state_filled}); break;
           case 'delta': answer+=ev.text; update(bot.id,{text:answer,status:undefined}); break;
+          case 'reset': answer=''; update(bot.id,{text:'',status:'เซิร์ฟเวอร์ AI ไม่ว่าง กำลังเขียนคำตอบใหม่...'}); break; // โมเดลหลักล้มกลางคำตอบ ตัวสำรองเขียนใหม่
           case 'clarify': update(bot.id,{options:ev.options}); break;
           case 'done': doneEvent=true; update(bot.id,{sources:ev.sources,images:ev.images,timing:ev.timing,status:undefined}); break;
           case 'error': answer+='\n\n'+ev.text; update(bot.id,{text:answer,status:undefined}); break;
