@@ -1,6 +1,13 @@
 # ── NongAuanIoT — แชตบอตภาควิชา IoTE สจล. ─────────────────────────
 # build ครั้งแรก ~8-12 นาที (ส่วนใหญ่คือแปลงเอกสารเป็นเวกเตอร์บน CPU)
 # build ครั้งถัดไปถ้าแก้แค่โค้ดใน app/ จะเร็วมาก เพราะชั้นดัชนีถูก cache ไว้
+FROM node:22-bookworm-slim AS frontend
+WORKDIR /frontend
+COPY Frontend/package.json Frontend/package-lock.json ./
+RUN npm ci
+COPY Frontend/ ./
+RUN npm run build
+
 FROM python:3.12-slim
 
 ENV PYTHONUNBUFFERED=1 \
@@ -33,6 +40,7 @@ RUN python -m pipeline.index.chunker \
 COPY app/ app/
 # เวกเตอร์ชื่อวิชา (ค้นวิชาตามความหมาย) — สร้างตอน build เซิร์ฟเวอร์จะได้ไม่ต้องสร้างตอนสตาร์ท
 RUN python -m app.retrieve.course_match "วิชาเขียนโค้ด"
+COPY --from=frontend /frontend/dist/ /app/Frontend/dist/
 
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
