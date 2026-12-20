@@ -611,6 +611,23 @@ NO_DOCS_CONTEXT = ("(ค้นเอกสารของภาควิชา�
                    "ห้ามแต่งข้อเท็จจริงของภาควิชา แต่ตอบส่วนที่เป็นความรู้ทั่วไปได้ตามกฎข้อ 3-4)")
 
 
+NO_DATA_MSG = "ไม่มีข้อมูลส่วนนี้ในระบบครับ ลองติดต่อภาควิชาที่ iote@kmitl.ac.th ดูนะครับ"
+
+
+def missing_codes_msg(a: dict) -> str:
+    """
+    ถามรหัสวิชาที่ไม่มีในทะเบียน → บอกตรง ๆ ว่าไม่พบรหัสไหน (ไม่ถอยไปค้นเอกสาร ซึ่งอาจได้วิชาอื่นมาตอบมั่ว)
+    เดิมตอบข้อความสำเร็จรูป "ไม่มีข้อมูลส่วนนี้" — judge ติว่าไม่ได้บอกว่ารหัสนี้ไม่มีจริง (eval T01 · 20 ธ.ค.)
+    คืน "" ถ้าไม่ใช่กรณีนี้
+    """
+    codes = (a.get("entities") or {}).get("course_codes") or []
+    if a.get("route") != "SQL" or not codes or (a.get("entities") or {}).get("course_names"):
+        return ""
+    return (f"ไม่พบรหัสวิชา {', '.join(codes[:3])} ในทะเบียนหลักสูตรของภาควิชาครับ "
+            "รหัสอาจพิมพ์ผิด ลองตรวจอีกครั้ง หรือพิมพ์ชื่อวิชาแทนก็ได้ครับ "
+            "ถ้ายังไม่เจอ สอบถามภาควิชาได้ที่ iote@kmitl.ac.th")
+
+
 def canned_no_data(query: str) -> bool:
     """
     ค้นไม่เจออะไรเลย — ตอบข้อความ "ไม่มีข้อมูล" สำเร็จรูปไหม
@@ -722,6 +739,10 @@ def ask(query: str, history: list[dict] | None = None, use_rerank: bool = True,
     elif route == "SQL":
         ctx, srcs, imgs = sql_context(a)
         result["timing"]["retrieve"] = time.time() - t1
+        if not ctx and missing_codes_msg(a):
+            result["text"] = missing_codes_msg(a)
+            result["notes"].append("ไม่พบรหัสวิชาในทะเบียน")
+            return result
         if not ctx:
             # ทะเบียนไม่มีข้อมูล ให้ถอยไปค้นข้อความแทนการตอบว่าไม่รู้
             ctx, srcs, note = vector_context(q, prog, use_rerank=use_rerank)

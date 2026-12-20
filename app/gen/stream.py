@@ -120,7 +120,7 @@ def ask_stream(query: str, state=None, use_rerank: bool = True):
     ใช้ตรรกะการเลือกเส้นทางและสร้างบริบทชุดเดียวกับ ask() เพื่อไม่ให้สองทางแตกกัน
     """
     from app.agent.pipeline import (ADMISSION_LINKS,
-                                    SMALLTALK_SYSTEM, NO_DOCS_CONTEXT, canned_no_data, has_live, facts_context, live_rule_for, multi_context, multi_programs,
+                                    SMALLTALK_SYSTEM, NO_DOCS_CONTEXT, canned_no_data, missing_codes_msg, has_live, facts_context, live_rule_for, multi_context, multi_programs,
                                     asked_facts, full_plan_rule,
                                     program_facts, table_facts, live_with_docs,
                                     smalltalk_plan, sql_context, vector_context)
@@ -191,6 +191,12 @@ def ask_stream(query: str, state=None, use_rerank: bool = True):
 
     if route == "SQL":
         ctx, sources, images = sql_context(a)
+        if not ctx and missing_codes_msg(a):
+            yield {"type": "delta", "text": missing_codes_msg(a)}
+            yield {"type": "done", "sources": [], "images": [],
+                   "timing": {"route": t_route, "retrieve": time.time() - t1, "generate": 0.0},
+                   "notes": notes + ["ไม่พบรหัสวิชาในทะเบียน"]}
+            return
         if not ctx:
             yield {"type": "status", "text": "ทะเบียนไม่มีข้อมูล กำลังค้นเอกสารแทน..."}
             ctx, sources, note = vector_context(q, prog, use_rerank=use_rerank)
