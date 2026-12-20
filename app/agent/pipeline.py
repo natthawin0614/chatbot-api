@@ -214,6 +214,19 @@ def live_rule_for(ctx: str) -> str:
             + (ADM_RULE if ADM_MARK in ctx else ""))
 
 
+SCIENCE_NOTE = ("สังกัด: อาจารย์สายวิทยาศาสตร์ (ภาควิชาฟิสิกส์) สอนให้หลักสูตรควบ 2 ปริญญา "
+                "IoT + ฟิสิกส์อุตสาหกรรม ไม่ใช่อาจารย์สายวิศวกรรมของหลักสูตร IoT ปกติ — บอกผู้ใช้สั้น ๆ ด้วย")
+_SCIENCE_Q = re.compile(r"2\s*ปริญญา|สองปริญญา|ควบ|ฟิสิกส์|physics|วิทยาศาสตร์|สายวิทย์|science|dual", re.I)
+
+
+def wants_science(analysis: dict) -> bool:
+    """ผู้ใช้ถามถึงหลักสูตรควบ/ฝั่งฟิสิกส์ไหม — ถ้าไม่ ให้รายชื่ออาจารย์มีแค่สายวิศวกรรม"""
+    if any(str(p).startswith("dual_degree") for p in analysis.get("program_filter") or []):
+        return True
+    text = " ".join(str(analysis.get(k) or "") for k in ("query", "standalone_query"))
+    return bool(_SCIENCE_Q.search(text))
+
+
 def sql_context(analysis: dict) -> tuple[str, list[dict], list[dict]]:
     """คืน (ข้อความบริบท, แหล่งอ้างอิง, รูปที่จะแนบ)"""
     from app.retrieve.sql_lookup import (all_people, expand_abbr, find_course,
@@ -275,6 +288,9 @@ def sql_context(analysis: dict) -> tuple[str, list[dict], list[dict]]:
                 bits.append("ความเชี่ยวชาญ: " + ", ".join(p["expertise"]))
             if p["education"]:
                 bits.append("ประวัติการศึกษา: " + " / ".join(p["education"][:3]))
+            if p.get("dept") == "science":
+                # อาจารย์ภาคฟิสิกส์มาสอนหลักสูตรควบ 2 ปริญญา — ถูกถามชื่อตรง ๆ ตอบได้ แต่ต้องบอกสังกัด
+                bits.append(SCIENCE_NOTE)
             # บอก LLM ด้วยว่ามีรูปแนบไปไหม — ไม่งั้นถูกถามหน้าตาแล้วตอบไม่ถูก
             # (มีรูป: ควรบอกว่าดูรูปด้านล่าง / ไม่มีรูป: ควรบอกตรง ๆ ว่าระบบไม่มีรูป)
             # พูดถึงรูปเฉพาะเมื่อถูกถามหน้าตา — judge ติว่าถามอีเมลแล้วบอตพูดถึงรูปด้านล่าง (นอกเรื่อง)
@@ -292,7 +308,14 @@ def sql_context(analysis: dict) -> tuple[str, list[dict], list[dict]]:
         dept_label = {"engineering": "อาจารย์สายวิศวกรรม", "science": "อาจารย์สายวิทยาศาสตร์"}
         groups: dict[str, list[str]] = {}
         n_staff = 0
+        with_sci = wants_science(analysis)
+        n_sci_hidden = 0
         for p in all_people():
+            if p["dept"] == "science" and not with_sci:
+                # อาจารย์สายวิทย์ (ภาคฟิสิกส์) สอนเฉพาะหลักสูตรควบ 2 ปริญญา
+                # ถามอาจารย์/ความเชี่ยวชาญทั่วไปไม่ควรมีชื่อปน — ผู้ใช้ทดสอบเจอ "ใครเก่ง AI" แล้วได้อาจารย์ฟิสิกส์
+                n_sci_hidden += 1
+                continue
             # ทะเบียนรวมเจ้าหน้าที่สายสนับสนุนไว้ด้วย แยกออกมา ไม่งั้นนับจำนวนอาจารย์เกิน
             is_staff = p["name_th"].startswith(("นาย", "นาง", "น.ส."))
             n_staff += is_staff
@@ -318,7 +341,12 @@ def sql_context(analysis: dict) -> tuple[str, list[dict], list[dict]]:
             "ถ้าผู้ใช้ขอดูรูป ห้ามบอกว่าไม่มีรูป ให้บอกว่าพิมพ์ชื่ออาจารย์ที่อยากดูได้เลย "
             "เช่น \"ขอดูรูปอาจารย์พิกุลแก้ว\"\n"
             "ตำแหน่ง \"หัวหน้าภาควิชาวิศวกรรมไอโอทีและสารสนเทศ\" คือหัวหน้าภาคนี้ "
-            "ส่วนหัวหน้าภาควิชาฟิสิกส์เป็นภาคอื่น (สอนวิชาฟิสิกส์ให้หลักสูตรควบ)\n\n"
+            "ส่วนหัวหน้าภาควิชาฟิสิกส์เป็นภาคอื่น (สอนวิชาฟิสิกส์ให้หลักสูตรควบ)\n"
+            + (f"รายการนี้ไม่รวมอาจารย์สายวิทยาศาสตร์ (ภาควิชาฟิสิกส์) อีก {n_sci_hidden} คน "
+               "ที่สอนเฉพาะหลักสูตรควบ 2 ปริญญา — ห้ามยกชื่ออาจารย์นอกรายการนี้ "
+               "ถ้าเหมาะ บอกสั้น ๆ ท้ายคำตอบว่าถ้าสนใจหลักสูตรควบ 2 ปริญญา ถามรายชื่ออาจารย์ฝั่งฟิสิกส์ได้\n"
+               if n_sci_hidden else "")
+            + "\n"
             + "\n\n".join(
             f"  {k} ({len(v)} คน)\n" + "\n".join(v) for k, v in groups.items()))
         sources.append({"where": "ทะเบียนอาจารย์ (เว็บภาควิชา)", "detail": "ทั้งหมด"})
