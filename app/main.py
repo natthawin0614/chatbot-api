@@ -28,6 +28,7 @@ if hasattr(sys.stdout, "reconfigure"):
 ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = ROOT / "data source"
 WEB_DIR = ROOT / "app" / "web"
+FRONTEND_DIR = ROOT / "Frontend" / "dist"
 
 try:
     from dotenv import load_dotenv
@@ -175,9 +176,9 @@ def index() -> HTMLResponse:
     ห้ามเบราว์เซอร์ cache หน้านี้ — ตอนพัฒนาแก้ index.html บ่อย
     ถ้าปล่อยให้ cache ผู้ใช้จะเห็นหน้าเก่าค้างอยู่แล้วนึกว่าระบบพัง
     """
-    page = WEB_DIR / "index.html"
+    page = FRONTEND_DIR / "index.html"
     if not page.exists():
-        return HTMLResponse("<h1>ยังไม่มีหน้าเว็บ</h1>", status_code=404)
+        return HTMLResponse("<h1>Frontend not built</h1><p>Run npm ci and npm run build in Frontend.</p>", status_code=503)
     return HTMLResponse(page.read_text(encoding="utf-8"), headers={
         "Cache-Control": "no-store, no-cache, must-revalidate",
         "Pragma": "no-cache",
@@ -186,6 +187,8 @@ def index() -> HTMLResponse:
 
 if WEB_DIR.exists():
     app.mount("/static", StaticFiles(directory=WEB_DIR), name="static")
+
+app.mount("/assets", StaticFiles(directory=FRONTEND_DIR / "assets", check_dir=False), name="frontend-assets")
 
 
 if __name__ == "__main__":

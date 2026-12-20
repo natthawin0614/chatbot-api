@@ -24,3 +24,6 @@ venv/
 .vscode/
 .idea/
 *.md
+**/node_modules/
+Frontend/dist/
+Frontend/.env*

@@ -1,6 +1,13 @@
 # ── NongAuanIoT — แชตบอตภาควิชา IoTE สจล. ─────────────────────────
 # build ครั้งแรก ~8-12 นาที (ส่วนใหญ่คือแปลงเอกสารเป็นเวกเตอร์บน CPU)
 # build ครั้งถัดไปถ้าแก้แค่โค้ดใน app/ จะเร็วมาก เพราะชั้นดัชนีถูก cache ไว้
+FROM node:22-bookworm-slim AS frontend
+WORKDIR /frontend
+COPY Frontend/package.json Frontend/package-lock.json ./
+RUN npm ci
+COPY Frontend/ ./
+RUN npm run build
+
 FROM python:3.12-slim
 
 ENV PYTHONUNBUFFERED=1 \
@@ -13,7 +20,7 @@ ENV PYTHONUNBUFFERED=1 \
 WORKDIR /app
 
 # 1) torch แบบ CPU ก่อน — ถ้าปล่อยให้ sentence-transformers ดึงเอง จะได้รุ่น CUDA ใหญ่หลาย GB
-RUN pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+RUN pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
 
 COPY requirements-serve.txt .
 RUN pip install -r requirements-serve.txt
@@ -30,6 +37,7 @@ RUN python -m pipeline.index.chunker \
 
 # 3) โค้ดเซิร์ฟเวอร์
 COPY app/ app/
+COPY --from=frontend /frontend/dist/ /app/Frontend/dist/
 
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
