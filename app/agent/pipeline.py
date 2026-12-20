@@ -766,6 +766,7 @@ def ask(query: str, history: list[dict] | None = None, use_rerank: bool = True,
 
     t2 = time.time()
     extra = ("10. ถ้าเป็นการเทียบหลายหลักสูตร ให้สรุปเป็นตารางเทียบกัน\n"
+             "11. ถ้าผู้ใช้ถามหลายคำถาม ให้ตอบครบทุกข้อ แยกเป็นหัวข้อตามลำดับที่ถาม\n"
              if route == "MULTI" else "") + live_rule_for(ctx) + full_plan_rule(a)
     text, note = generate(q, ctx, extra)
     result["timing"]["generate"] = time.time() - t2

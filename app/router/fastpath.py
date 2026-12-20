@@ -107,6 +107,27 @@ def fact_topics(q: str) -> list[str]:
     return topics
 
 
+# หลายคำถามในประโยคเดียว เช่น "IoT เรียนเกี่ยวกับอะไร แล้วจบไปทำงานอะไรได้บ้าง"
+# เดิมกฎอาชีพจับคำว่า "จบไป" แล้วส่ง VECTOR ตอบแค่ครึ่งเดียว → กฎไม่มั่นใจ ให้ LLM แตกเป็น MULTI
+_QWORD = r"(?:อะไร|ไหม|มั้ย|มั๊ย|ยังไง|อย่างไร|เท่าไร|เท่าไหร่|กี่|ที่ไหน|ไหน|บ้าง|หรือเปล่า|รึเปล่า|หรือไม่|ได้ไหม|\?)"
+_JOIN = r"(?:\?|แล้วก็|แล้ว|และ|ส่วน|อีกอย่าง|นอกจากนี้|กับอีกเรื่อง)"
+_POLITE_TAIL = r"(?:\s*(?:ครับ|คับ|ค่ะ|คะ|นะ|จ้า|บ้าง|ได้|ด้วย))*"
+_MULTI_SPLIT_RE = re.compile(_QWORD + _POLITE_TAIL + r"\s*" + _JOIN + r"\s*")
+_QWORD_RE = re.compile(_QWORD)
+
+
+def multi_question(q: str) -> bool:
+    """True ถ้ามี 2 คำถามขึ้นไปที่ถามคนละเรื่อง — ยกเว้นถามตัวเลขในตารางล้วน ๆ
+    ("ค่าเทอมเท่าไร แล้วรับกี่คน") ซึ่งเส้นข้อเท็จจริงตอบครบอยู่แล้ว"""
+    m = _MULTI_SPLIT_RE.search(q)
+    if not m:
+        return False
+    first, rest = q[:m.end()], q[m.end():]
+    if not rest.strip() or not _QWORD_RE.search(rest):
+        return False
+    return not (fact_topics(first) and fact_topics(rest))
+
+
 # "งานอะไร" เฉย ๆ กว้างเกิน จับ "ฝึกงานอะไรบ้าง" "ปี 3 ต้องทำงานอะไร" "โปรเจกต์ทำงานอะไรได้" ไปเส้นอาชีพ (R6)
 CAREER_RE = re.compile(r"(จบไป|จบแล้ว|อาชีพ|(?<!ฝึก)ทำงานอะไร|ทำงานที่ไหน|สายงาน|ตำแหน่งงาน|หางาน)")
 # คำที่บอกว่าเป็นเรื่องระหว่างเรียน ไม่ใช่อาชีพหลังจบ
@@ -239,6 +260,10 @@ def route(query: str) -> dict | None:
                              "semester": detect_semester(q), "plan": detect_plan(q)},
                 "program_filter": detect_program(q), "needs_image": False,
                 "confidence": 0.99, "decided_by": "fastpath:พบรหัสวิชา 8 หลัก"}
+
+    # สองคำถามคนละเรื่องในประโยคเดียว → กฎไม่มั่นใจ ให้ LLM ตัดสิน (ส่วนใหญ่ได้ MULTI แตกเป็นคำถามย่อย)
+    if multi_question(q):
+        return None
 
     # ค่าเทอม / จำนวนรับ / เกณฑ์คะแนน / ที่ตั้ง-ติดต่อ → ตาราง program_facts (ต้องมาก่อน LIVE_RE
     # ซึ่งจับ "รับกี่คน" แล้วส่งให้ LLM เดา) · ถามชื่ออาจารย์ เช่น "ติดต่ออาจารย์ปิติเขต" ไม่นับ
