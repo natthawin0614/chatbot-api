@@ -127,7 +127,7 @@
                     (หลักสูตร แผน เทอม อาจารย์)
                                 │
                                 ▼
-                         app/web/index.html
+                Frontend/ (React — build แล้วเสิร์ฟจาก app/main.py)
 ```
 
 ---
@@ -166,7 +166,7 @@
 | `agent/stream.py`* | 172 | ท่อเต็มแบบไหลทีละชิ้น | *อยู่ที่ `app/gen/stream.py` — ใช้จริงบนเว็บ |
 | `agent/state.py` | 113 | จำบริบทข้ามเทิร์น | เก็บ `active_program/plan/semester/person` แยกจากการเขียนคำถามใหม่ เชื่อถือได้กว่าและ debug ง่ายกว่า |
 | `gen/answer.py` | 145 | **baseline ไม่มี router** | เก็บไว้เพื่อวัดเทียบ อย่าลบ |
-| `web/index.html` | 411 | หน้าเว็บทั้งหมด | ธีมเดียวกับโปรเจกต์เดิม · แปลง Markdown เอง · อ่าน SSE |
+| `../Frontend/` | — | หน้าเว็บ (Vite + React + TypeScript) | ตามแบบ Figma "AI Chatbot UI" · โหมดสว่าง/มืด · อ่าน SSE ใน `src/hooks/useChatStream.ts` · สีอยู่บนสุดของ `src/style.css` · `app/main.py` เสิร์ฟ `Frontend/dist` |
 
 ### `eval/` — วัดผล
 
@@ -228,7 +228,7 @@ assets      46 แถว    รูปอาจารย์ 43 + ผังหล�
 | บอตพูดจาไม่ถูกใจ | `app/gen/stream.py` → `SYSTEM` |
 | ค้นหาไม่เจอ | `app/retrieve/hybrid.py` → ปรับ `POOL` หรือ `RRF_K` |
 | อยากเพิ่มหลักสูตรใหม่ | `pipeline/parse/courses.py` → `PROGRAMS` และ `app/router/fastpath.py` → `PROGRAM_HINTS` |
-| หน้าเว็บ | `app/web/index.html` (ทั้งหมดอยู่ไฟล์เดียว) |
+| หน้าเว็บ | `Frontend/src/` (สี → `style.css` · ส่วนประกอบ → `components/`) แล้ว `npm run build` |
 | เพิ่มข้อสอบวัดผล | `eval/golden_set.json` |
 | เปลี่ยนโมเดล | `.env` — ไม่ต้องแตะโค้ด |
 
