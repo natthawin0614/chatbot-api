@@ -105,8 +105,14 @@ def printed_page_number(page: fitz.Page) -> int | None:
     ]
     for zone in zones:
         text = page.get_text("text", clip=zone)
-        for line in text.splitlines():
-            line = line.strip()
+        lines = [ln.strip() for ln in text.splitlines()]
+        # เลขหน้าแบบมีขีด "-16-" (มคอ.2 ปป.69) ชัดเจนที่สุด — หาก่อน
+        # ไม่งั้นไปเจอเลขหน่วยกิต "3" ที่อยู่บรรทัดเดี่ยวในตารางก่อน แล้วอ้างผิดว่า "หน้า 3"
+        for line in lines:
+            m = re.fullmatch(r"-\s*(\d{1,3})\s*-", line)
+            if m:
+                return int(m.group(1))
+        for line in lines:
             if not line or len(line) > 12:
                 continue
             hits = PRINTED_PAGE_RE.findall(line)
@@ -177,6 +183,30 @@ def judge(page: fitz.Page, source: str, page_no: int) -> PageVerdict:
     return verdict("TIER0_TEXT", f"text layer ใช้ได้ ({chars} ตัวอักษร)")
 
 
+# เอกสารเล่มหนาที่ใช้แค่บางส่วน: ส่วนของชื่อไฟล์ → ช่วงหน้า (ลำดับหน้าใน PDF) ที่จะเก็บ
+# หน้าอื่นได้ tier SKIP — ไม่สกัด ไม่ส่ง VLM ไม่เข้า index
+# เหตุผล: มคอ.2 ปป.69 มี 351 หน้า ส่วนใหญ่เป็นข้อบังคับสถาบัน/ประกาศวิชาศึกษาทั่วไป (สแกน)/ผลงานอาจารย์
+# ถ้าเก็บทั้งเล่ม เอกสารเล่มนี้จะท่วมผลค้นหา (เคยเกิดกับเอกสาร ป.โท/เอก ที่กิน 52% ของ chunk)
+PAGE_SELECT: dict[str, list[tuple[int, int]]] = {
+    "มคอ2-ปป2569": [
+        (3, 11),    # หมวด 1 ข้อมูลหลักสูตร + อาชีพที่ทำได้ (6-9) · หมวด 2 ปรัชญา/วัตถุประสงค์/PLO
+        (14, 16),   # ผลลัพธ์รายชั้นปี · ระบบการศึกษา · ปัญหานักศึกษาแรกเข้า (ข้าม 17 งบค่าใช้จ่ายต่อหัว — เคยถูกตอบเป็นค่าเทอม)
+        (18, 34),   # โครงสร้างหลักสูตร รายวิชาทุกกลุ่ม แผนการศึกษาทุกเทอม
+        (41, 49),   # การเรียนรู้/ประเมินผล · สหกิจ/ฝึกงาน · อาจารย์ประจำหลักสูตร
+        (51, 52),   # เกณฑ์การสำเร็จการศึกษา
+        (274, 310), # ภาคผนวก จ คำอธิบายรายวิชา
+        (324, 325), # เหตุผลการปรับปรุงหลักสูตร (ข้ามตารางเทียบรหัสเก่า-ใหม่ ซึ่งมีรหัสที่เลิกใช้แล้ว)
+    ],
+}
+
+
+def selected(source: str, page_no: int) -> bool:
+    for hint, ranges in PAGE_SELECT.items():
+        if hint in source:
+            return any(a <= page_no <= b for a, b in ranges)
+    return True
+
+
 def run() -> list[PageVerdict]:
     if not DATA_DIR.exists():
         raise SystemExit(f"ไม่พบโฟลเดอร์: {DATA_DIR}")
@@ -188,7 +218,8 @@ def run() -> list[PageVerdict]:
         print(f"\n📄 {pdf_path.name}")
         with fitz.open(pdf_path) as doc:
             for i, page in enumerate(doc, start=1):
-                v = judge(page, pdf_path.name, i)
+                v = judge(page, pdf_path.name, i) if selected(pdf_path.name, i) else \
+                    PageVerdict(pdf_path.name, i, "SKIP", "ไม่ได้เลือกไว้ใน PAGE_SELECT", 0, 0.0, 0.0, 0, None)
                 verdicts.append(v)
             counts: dict[str, int] = {}
             for v in verdicts:

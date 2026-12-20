@@ -43,10 +43,20 @@ async def lifespan(_app: FastAPI):
     print("กำลังโหลดโมเดลค้นหา...")
     from app.retrieve.hybrid import _load
     _load()
+    # เวกเตอร์ชื่อวิชา (ครั้งแรกหลัง build ใหม่ใช้ ~10-20 วิ แล้วเก็บแคชที่ store/course_names.npz)
+    from app.retrieve.course_match import warm
+    warm()
     # สร้าง client ของ Gemini ไว้ก่อน คำถามแรกจะได้ไม่เสียเวลาเปิดการเชื่อมต่อ
     from app.llm import answer_client, fast_client
     fast_client()
     answer_client()
+    # ข้อมูลรับสมัครสดจาก mytcas — ดึงเบื้องหลัง ไม่ให้เซิร์ฟเวอร์รอ (mytcas ล่มก็ยังสตาร์ทได้)
+    import threading
+    from app.retrieve.mytcas import start_background_refresh
+    threading.Thread(target=start_background_refresh, daemon=True).start()
+    # วันเปิด-ปิดรับสมัคร/ค่าสมัคร จากระบบรับสมัคร สจล. — ดึงวันละครั้ง
+    from app.retrieve.kmitl_admission import start_background_refresh as admission_refresh
+    threading.Thread(target=admission_refresh, daemon=True).start()
     print("พร้อมใช้งานที่ http://localhost:%s" % os.getenv("PORT", "8000"))
     yield
 
@@ -68,15 +78,27 @@ class AskIn(BaseModel):
     session_id: str | None = None
 
 
+# คำถามจริงยาวไม่เกินไม่กี่ร้อยตัวอักษร — กันคนวางข้อความยาวเป็นหน้า ๆ จนเปลือง token/โควตา Gemini
+MAX_MESSAGE_CHARS = int(os.getenv("MAX_MESSAGE_CHARS", "1000"))
+
+
+def read_input(body: AskIn) -> tuple[str, str]:
+    """ตรวจข้อความและห้องสนทนาก่อนส่งเข้าระบบ — คืน (ข้อความ, session_id)"""
+    text = (body.message or "").strip()
+    if not text:
+        raise HTTPException(400, "ข้อความว่าง")
+    if len(text) > MAX_MESSAGE_CHARS:
+        raise HTTPException(400, f"คำถามยาวเกินไป (สูงสุด {MAX_MESSAGE_CHARS} ตัวอักษร)")
+    sid = (body.session_id or "")[:64] or uuid.uuid4().hex[:12]
+    return text, sid
+
+
 @app.post("/api/ask")
 def api_ask(body: AskIn) -> dict:
     from app.agent.pipeline import ask
     from app.agent.state import STORE
 
-    text = (body.message or "").strip()
-    if not text:
-        raise HTTPException(400, "ข้อความว่าง")
-    sid = body.session_id or uuid.uuid4().hex[:12]
+    text, sid = read_input(body)
     state = STORE.get(sid)
 
     state.add("user", text)
@@ -106,10 +128,7 @@ def api_ask_stream(body: AskIn):
     from app.agent.state import STORE
     from app.gen.stream import ask_stream
 
-    text = (body.message or "").strip()
-    if not text:
-        raise HTTPException(400, "ข้อความว่าง")
-    sid = body.session_id or uuid.uuid4().hex[:12]
+    text, sid = read_input(body)
     state = STORE.get(sid)
     state.add("user", text)
 
@@ -120,6 +139,8 @@ def api_ask_stream(body: AskIn):
             for ev in ask_stream(text, state=state, use_rerank=True):
                 if ev["type"] == "delta":
                     answer_parts.append(ev["text"])
+                elif ev["type"] == "reset":
+                    answer_parts.clear()  # โมเดลล้มกลางทาง กำลังเขียนใหม่ — ไม่จำข้อความครึ่งเดียวลงประวัติ
                 if ev["type"] == "done":
                     for img in ev.get("images", []):
                         img["url"] = "/media/" + img["path"].replace("data source/", "", 1)
@@ -150,7 +171,10 @@ def health() -> dict:
     import sqlite3
     from app.agent.state import STORE
     db = ROOT / "store" / "iote.db"
-    out = {"ok": db.exists(), "sessions": STORE.stats()}
+    from app.retrieve.mytcas import status as mytcas_status
+    from app.retrieve.kmitl_admission import status as admission_status
+    out = {"ok": db.exists(), "sessions": STORE.stats(), "mytcas": mytcas_status(),
+           "kmitl_admission": admission_status()}
     if db.exists():
         con = sqlite3.connect(db)
         try:

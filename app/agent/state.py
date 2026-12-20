@@ -10,6 +10,7 @@
 """
 from __future__ import annotations
 
+import threading
 import time
 from dataclasses import dataclass, field
 
@@ -36,6 +37,9 @@ class ConversationState:
 
     def add(self, role: str, text: str) -> None:
         self.turns.append({"role": role, "text": text})
+        # ใช้แค่ MAX_TURNS ล่าสุด — ตัดของเก่าทิ้ง ห้องที่คุยยาว ๆ จะได้ไม่กิน RAM ขึ้นเรื่อย ๆ
+        if len(self.turns) > MAX_TURNS * 2:
+            del self.turns[:-MAX_TURNS]
         self.last_seen = time.time()
 
     def remember(self, analysis: dict) -> None:
@@ -70,7 +74,9 @@ class ConversationState:
 
         # อาจารย์ไม่ได้ผูกกับหลักสูตรใดหลักสูตรหนึ่งในทะเบียน ถ้าเติมหลักสูตรเก่าเข้ามา
         # จะได้ข้อมูลหลักสูตรแทนข้อมูลอาจารย์
-        if not analysis.get("program_filter") and self.active_program and not is_people:
+        # all_programs = คำถามเทียบหลักสูตร ต้องเห็นทุกฝั่ง ห้ามเหลือแค่หลักสูตรที่คุยค้างอยู่
+        if not analysis.get("program_filter") and self.active_program and not is_people \
+                and not analysis.get("all_programs"):
             analysis["program_filter"] = [self.active_program]
             used.append(f"หลักสูตร {self.active_program}")
         if not ent.get("plan") and self.active_plan and ent.get("semester"):
@@ -97,17 +103,22 @@ class SessionStore:
 
     def __init__(self) -> None:
         self._rooms: dict[str, ConversationState] = {}
+        # FastAPI รันแต่ละคำขอในเธรดแยก — ไล่ลบห้องเก่าขณะที่อีกเธรดเพิ่มห้องใหม่
+        # จะล้มด้วย "dictionary changed size during iteration" จึงต้องล็อก
+        self._lock = threading.Lock()
 
     def get(self, session_id: str) -> ConversationState:
-        self._sweep()
-        room = self._rooms.get(session_id)
-        if room is None:
-            room = ConversationState(session_id=session_id)
-            self._rooms[session_id] = room
-        return room
+        with self._lock:
+            self._sweep()
+            room = self._rooms.get(session_id)
+            if room is None:
+                room = ConversationState(session_id=session_id)
+                self._rooms[session_id] = room
+            return room
 
     def reset(self, session_id: str) -> None:
-        self._rooms.pop(session_id, None)
+        with self._lock:
+            self._rooms.pop(session_id, None)
 
     def _sweep(self) -> None:
         now = time.time()
@@ -116,8 +127,9 @@ class SessionStore:
             self._rooms.pop(k, None)
 
     def stats(self) -> dict:
-        return {"sessions": len(self._rooms),
-                "turns_total": sum(len(r.turns) for r in self._rooms.values())}
+        with self._lock:
+            rooms = list(self._rooms.values())
+        return {"sessions": len(rooms), "turns_total": sum(len(r.turns) for r in rooms)}
 
 
 STORE = SessionStore()

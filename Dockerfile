@@ -20,7 +20,8 @@ ENV PYTHONUNBUFFERED=1 \
 WORKDIR /app
 
 # 1) torch แบบ CPU ก่อน — ถ้าปล่อยให้ sentence-transformers ดึงเอง จะได้รุ่น CUDA ใหญ่หลาย GB
-RUN pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
+#    ต้อง >= 2.6 เพราะ transformers รุ่นใหม่ปิด PyTorch ทิ้งถ้าเก่ากว่านั้น (build จะล้มที่ขั้น embed)
+RUN pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
 
 COPY requirements-serve.txt .
 RUN pip install -r requirements-serve.txt
@@ -37,6 +38,8 @@ RUN python -m pipeline.index.chunker \
 
 # 3) โค้ดเซิร์ฟเวอร์
 COPY app/ app/
+# เวกเตอร์ชื่อวิชา (ค้นวิชาตามความหมาย) — สร้างตอน build เซิร์ฟเวอร์จะได้ไม่ต้องสร้างตอนสตาร์ท
+RUN python -m app.retrieve.course_match "วิชาเขียนโค้ด"
 COPY --from=frontend /frontend/dist/ /app/Frontend/dist/
 
 EXPOSE 8000

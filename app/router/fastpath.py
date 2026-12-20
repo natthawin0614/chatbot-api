@@ -1,13 +1,12 @@
 """
 ตัดสินเส้นทางด้วยกฎง่าย ๆ ก่อนเรียก LLM — ประหยัดทั้งเวลาและโควตา
 
-คำถามจำนวนไม่น้อยตัดสินได้ทันทีโดยไม่ต้องให้โมเดลคิด:
-  * มีรหัสวิชา 8 หลัก → ไปเส้น SQL แน่นอน ไม่มีทางเป็นอย่างอื่น
-  * ทักทายหรือถามว่าคุณคือใคร → ไม่ต้องค้นอะไรเลย
-  * ถามชื่ออาจารย์ที่มีในทะเบียน → ไปเส้น SQL
-
-ที่เหลือค่อยส่งให้ตัววิเคราะห์ด้วย LLM
-ประมาณว่าราว 15-20% ของคำถามจริงจบได้ที่ชั้นนี้ โดยใช้เวลาไม่ถึง 5 มิลลิวินาที
+ตั้งแต่ 20 ธ.ค. 2569 กฎ "ตัดสินเอง" เหลือ 3 แบบที่ผิดไม่ได้ด้วยโครงสร้างคำถาม (ดู route())
+  * ทักทายล้วน ๆ · รหัสวิชา 8 หลักที่มีจริง · ระบุทั้งเทอมและหลักสูตร
+กฎจับคำอื่น ๆ ไม่ได้ลบ แต่ใช้ 2 ทาง:
+  * rule_hints()   — ส่งสิ่งที่จับคำเจอให้ Gemini เป็นคำใบ้ (Gemini ตัดสินจากความหมายเอง)
+  * legacy_route() — กฎชุดเต็มแบบเดิม ใช้เฉพาะตอนเรียก Gemini ไม่ได้
+ทดสอบกรณีที่กฎเคยพลาด: python -m eval.test_router_rules
 """
 from __future__ import annotations
 
@@ -24,7 +23,9 @@ ROOT = Path(__file__).resolve().parents[2]
 DB_PATH = ROOT / "store" / "iote.db"
 
 COURSE_CODE_RE = re.compile(r"(?<!\d)(\d{8})(?!\d)")
-SEMESTER_RE = re.compile(r"(?:ปี\s*)?(\d)\s*[/]\s*(\d)|เทอม\s*(\d)\s*ปี\s*(\d)")
+# "1/2" · "เทอม 2 ปี 1" · "ปี 1 เทอม 2" / "ปี 1 ภาคเรียนที่ 2" (แบบหลังเดิมจับไม่ได้ → ไปรอ LLM แล้วหาเทอมไม่เจอ)
+SEMESTER_RE = re.compile(r"(?:ปี\s*)?(\d)\s*[/]\s*(\d)|เทอม\s*(\d)\s*ปี\s*(\d)"
+                         r"|ปี(?:ที่)?\s*(\d)\s*(?:เทอม|ภาค(?:เรียน|การศึกษา)?)\s*(?:ที่)?\s*(\d)")
 
 # ภาษาไทยไม่มีเว้นวรรค ใช้ \b ไม่ได้ — "ขอบคุณครับ" ไม่มีขอบคำระหว่าง ณ กับ ค
 # จึงใช้ \b เฉพาะคำภาษาอังกฤษ (ไม่งั้น "hi" จะไปจับ "history")
@@ -46,10 +47,18 @@ COMPARE_RE = re.compile(r"(ต่างกัน|ต่างจาก|แตก
 PEOPLE_LIST_RE = re.compile(
     r"(อาจาร[ย์]*|อาจาร์|ผู้สอน|บุคลากร|staff|lecturer|professor).{0,40}?"
     r"(ใครบ้าง|มีใคร|กี่คน|ทั้งหมด|รายชื่อ|ทุกคน)"
-    r"|(รายชื่อ|ทำเนียบ).{0,10}?(อาจาร|บุคลากร)",
+    r"|(รายชื่อ|ทำเนียบ).{0,10}?(อาจาร|บุคลากร)"
+    # ขอดูรูปแบบไม่ระบุชื่อ / ถามหัวหน้าภาค-ประธานหลักสูตร — เดิมไปรอ LLM แล้วตอบว่า "ไม่มีรูป"
+    r"|(รูป|หน้าตา|ภาพ).{0,8}?(อาจาร|บุคลากร)"
+    r"|หัวหน้าภาค|ประธานหลักสูตร|รองหัวหน้า",
     re.IGNORECASE)
 
 # ขอดูภาพผังหลักสูตร / แผนการเรียนทั้งหลักสูตร (ไม่ใช่ถามวิชาเทอมใดเทอมหนึ่ง)
+# คำที่บอกว่าอยากดูทุกภาคเรียน ไม่ใช่เทอมเดียว (จาก branch claude/full-curriculum-plan)
+FULL_PLAN_RE = re.compile(
+    r"(ตลอด(หลักสูตร|\s*[4๔]\s*ปี)|วิชาทั้งหมด|ทั้งหมดที่ต้องเรียน|ทั้งหลักสูตร|ทุกเทอม|ทุกภาค|ทุกชั้นปี"
+    r"|ครบ\s*[4๔]\s*ปี|สี่ปี|อะไรบ้างทั้งหมด)")
+
 WANTS_MAP_RE = re.compile(
     r"(ผังหลักสูตร|ผังการเรียน|ขอดู.{0,12}(แผน|ผัง|หลักสูตร)|"
     r"แผนการเรียน.{0,6}(ตลอด|ทั้งหมด|ทั้งหลักสูตร|4\s*ปี|สี่ปี)|รูป.{0,4}(หลักสูตร|แผนการเรียน))")
@@ -66,7 +75,62 @@ PLAN_RE = re.compile(r"(แผน\s*(สหกิจ|co-?op|โครงงา�
 COURSE_NAME_RE = re.compile(
     r"วิชา\s*([A-Za-z][A-Za-z0-9&\- ]{1,50}?|[ก-๙]+(?:\s*\d)?)\s*(?=$|[ก-๙?]|กี่|เรียน|คือ|มี)")
 
-CAREER_RE = re.compile(r"(จบไป|จบแล้ว|อาชีพ|ทำงานอะไร|ทำงานที่ไหน|สายงาน|งานอะไร)")
+# ข้อเท็จจริงสั้น ๆ ที่มีตาราง program_facts ตอบได้ตรง ๆ — เดิมไปค้นเอกสารแล้วตัวเลขปนกัน
+# (ค่าเทอม 25,000 ของ ป.ตรีปกติ ปนกับ 40,000 ของสองปริญญา และ 72,500 ค่าใช้จ่ายต่อหัวของ ป.เอก)
+FACT_TOPIC_RES = {
+    "fee": re.compile(r"(ค่าเทอม|ค่าธรรมเนียม|ค่าเรียน|ค่าใช้จ่าย|เสียเงิน|กี่บาท|แพง|ถูกกว่า.{0,10}(บาท|เทอม)|tuition|\bfee)",
+                      re.IGNORECASE),
+    "admission": re.compile(r"(รับกี่คน|จำนวนรับ|รับทั้งหมด|รับสมัครกี่|เกณฑ์คะแนน|สัดส่วนคะแนน|ใช้คะแนน"
+                            r"|ค่าน้ำหนัก|ใช้คะแนนอะไร|สมัครที่ไหน|สมัครยังไง|สมัครได้ที่"
+                            # ข้อมูลรับสมัครรายปี → ตอบด้วยข้อมูลสดจาก mytcas (app/retrieve/mytcas.py)
+                            r"|tcas|mytcas|portfolio|พอร์ต|โควตา|quota|รอบ\s*[1-4]|รอบไหน|กี่รอบ|เปิดรับ|รับสมัคร"
+                            r"|โครงการรับ|รอบ\s*admission|สมัครยังไง)", re.IGNORECASE),
+    # วันเปิด-ปิดรับ/ค่าสมัคร/ประกาศ → ระบบรับสมัคร สจล. (app/retrieve/kmitl_admission.py)
+    # แยกจาก admission เพราะบล็อกนี้ยาว (~16 โครงการ) ถามจำนวนรับ/คะแนนไม่ต้องแนบ
+    "dates": re.compile(r"(หมดเขต|ปิดรับ|เปิดรับ.{0,10}(วัน|เมื่อ|ถึง|ช่วง|ตอนไหน|อยู่|บ้าง|ไหม|มั้ย)|ค่าสมัคร|กำหนดการ"
+                        r"|วันสุดท้าย.{0,12}สมัคร|ประกาศรับสมัคร|ยังสมัครได้|สมัครยังไง|สมัครที่ไหน|สมัครได้ที่"
+                        r"|สมัคร.{0,15}(ถึงวัน|ถึงเมื่อ|ทันไหม|ทันมั้ย|ทันมั๊ย|ทันอยู่|ทันป่าว|วันไหน|เมื่อไหร่|เมื่อไร|ช่วงไหน|ได้ถึง))",
+                        re.IGNORECASE),
+    # "เรียนกี่ปี ได้ปริญญาอะไร" — ตารางเล็ก แสดงทุกหลักสูตรได้ (เดิมรวมกับหน่วยกิตรวมแล้วถามกลับ)
+    "duration": re.compile(r"((เรียน|ใช้เวลา|หลักสูตร|จบใน|จบภายใน)\S{0,12}?\s*กี่ปี|(ได้|จบ).{0,12}ปริญญาอะไร|ได้วุฒิอะไร)"),
+    "contact": re.compile(r"(อยู่ที่ไหน|อยู่ตรงไหน|อยู่ตึก|ตึกไหน|อาคารไหน|ชั้นไหน|ที่ตั้ง|ติดต่อ(?!สื่อสาร)|(?<!ไซ)เบอร์|โทรศัพท์|โทรหา|โทรไป|โทรถาม"
+                          r"|อีเมลภาค|อีเมลของภาค|ไลน์|\bline\b|เฟซ|facebook|เพจ)", re.IGNORECASE),
+}
+
+
+def fact_topics(q: str) -> list[str]:
+    topics = [t for t, rx in FACT_TOPIC_RES.items() if rx.search(q)]
+    # ถามหน่วยกิตด้วย → ให้เส้นทะเบียนหลักสูตรตอบ (ตาราง facts ไม่มีหน่วยกิตของ ป.ตรีปกติ/สองปริญญา)
+    if "duration" in topics and "หน่วยกิต" in q:
+        topics.remove("duration")
+    return topics
+
+
+# หลายคำถามในประโยคเดียว เช่น "IoT เรียนเกี่ยวกับอะไร แล้วจบไปทำงานอะไรได้บ้าง"
+# เดิมกฎอาชีพจับคำว่า "จบไป" แล้วส่ง VECTOR ตอบแค่ครึ่งเดียว → กฎไม่มั่นใจ ให้ LLM แตกเป็น MULTI
+_QWORD = r"(?:อะไร|ไหม|มั้ย|มั๊ย|ยังไง|อย่างไร|เท่าไร|เท่าไหร่|กี่|ที่ไหน|ไหน|บ้าง|หรือเปล่า|รึเปล่า|หรือไม่|ได้ไหม|\?)"
+_JOIN = r"(?:\?|แล้วก็|แล้ว|และ|ส่วน|อีกอย่าง|นอกจากนี้|กับอีกเรื่อง)"
+_POLITE_TAIL = r"(?:\s*(?:ครับ|คับ|ค่ะ|คะ|นะ|จ้า|บ้าง|ได้|ด้วย))*"
+_MULTI_SPLIT_RE = re.compile(_QWORD + _POLITE_TAIL + r"\s*" + _JOIN + r"\s*")
+_QWORD_RE = re.compile(_QWORD)
+
+
+def multi_question(q: str) -> bool:
+    """True ถ้ามี 2 คำถามขึ้นไปที่ถามคนละเรื่อง — ยกเว้นถามตัวเลขในตารางล้วน ๆ
+    ("ค่าเทอมเท่าไร แล้วรับกี่คน") ซึ่งเส้นข้อเท็จจริงตอบครบอยู่แล้ว"""
+    m = _MULTI_SPLIT_RE.search(q)
+    if not m:
+        return False
+    first, rest = q[:m.end()], q[m.end():]
+    if not rest.strip() or not _QWORD_RE.search(rest):
+        return False
+    return not (fact_topics(first) and fact_topics(rest))
+
+
+# "งานอะไร" เฉย ๆ กว้างเกิน จับ "ฝึกงานอะไรบ้าง" "ปี 3 ต้องทำงานอะไร" "โปรเจกต์ทำงานอะไรได้" ไปเส้นอาชีพ (R6)
+CAREER_RE = re.compile(r"(จบไป|จบแล้ว|อาชีพ|(?<!ฝึก)ทำงานอะไร|ทำงานที่ไหน|สายงาน|ตำแหน่งงาน|หางาน)")
+# คำที่บอกว่าเป็นเรื่องระหว่างเรียน ไม่ใช่อาชีพหลังจบ
+NOT_CAREER_RE = re.compile(r"(ฝึกงาน|สหกิจ|ปี\s*\d|เทอม|ภาคเรียน|โปรเจกต์|โครงงาน|ระหว่างเรียน)")
 
 # แผนการเรียนเป็นทางเลือกที่แยกกันชัดเจน ถ้าไม่จับจะรวมหน่วยกิตของทั้งสองแผนเข้าด้วยกัน
 PLAN_HINTS = {
@@ -80,7 +144,8 @@ PROGRAM_FAMILIES = {
     "dual": ["สองปริญญา", "2 ปริญญา", "ควบ", "dual", "ฟิสิกส์"],
     "cont": ["ต่อเนื่อง", "คอมพิวเตอร์และไอโอที"],
     "grad": ["ป.โท", "ปริญญาโท", "ป.เอก", "ปริญญาเอก", "ปร.ด", "วศ.ม", "ดุษฎี", "มหาบัณฑิต"],
-    "bachelor": ["หลักสูตรปกติ", "ป.ตรีปกติ", "หลักสูตรใหม่", "ปัจจุบัน"],
+    # "ไอโอทีปกติ" / "หลักสูตรไอโอทีปกติ" เดิมไม่ตรง "หลักสูตรปกติ" เลยหาหลักสูตรไม่เจอ
+    "bachelor": ["หลักสูตรปกติ", "ป.ตรีปกติ", "หลักสูตรใหม่", "ปัจจุบัน", "ไอโอทีปกติ", "iotปกติ", "ภาคปกติ"],
 }
 PROGRAM_BY_YEAR = {   # (ตระกูล, ปี) → program_id
     ("bachelor", "2569"): "iot_bachelor_2569", ("bachelor", "2565"): "iot_bachelor_2565",
@@ -154,17 +219,147 @@ def detect_semester(text: str) -> str | None:
         return None
     if m.group(1):
         return f"{m.group(1)}/{m.group(2)}"
+    if m.group(5):
+        return f"{m.group(5)}/{m.group(6)}"
     return f"{m.group(4)}/{m.group(3)}"
 
 
+_POLITE_RE = re.compile(
+    r"(ครับผม|ครับ|คับ|ค่ะ|คะ|ค่า|จ้า|จ้ะ|นะ|น้า|เลย|ด้วย|หน่อย|พี่|น้อง|บอท|บอต|ทุกคน|มาก|"
+    r"ไว้คุยกันใหม่|ไว้คุยใหม่|แล้วเจอกัน|"
+    r"there|everyone|bot|[\s!?.,~😊🙏👋]+)", re.IGNORECASE)
+
+
+def _after_greeting(q: str) -> str:
+    """ข้อความที่เหลือหลังตัดคำทักทายและคำลงท้ายออก — ว่างแปลว่าทักทายอย่างเดียว"""
+    m = GREETING_RE.match(q)
+    rest = q[m.end():] if m else q
+    return _POLITE_RE.sub("", rest).strip()
+
+
+@lru_cache(maxsize=1)
+def known_course_codes() -> frozenset[str]:
+    """รหัสวิชาที่มีจริงในทะเบียน — เลข 8 หลักอื่น (เบอร์โทร รหัสนักศึกษา) ไม่ใช่รหัสวิชา"""
+    if not DB_PATH.exists():
+        return frozenset()
+    con = sqlite3.connect(DB_PATH)
+    try:
+        return frozenset(r[0] for r in con.execute("SELECT DISTINCT code FROM courses") if r[0])
+    finally:
+        con.close()
+
+
+NOT_COURSE_CODE_RE = re.compile(r"เบอร์|โทร|มือถือ|รหัสนักศึกษา|รหัส\s*นศ|เลขบัตร|บัญชี")
+
+
+def course_codes_in(q: str) -> list[str]:
+    """
+    เลข 8 หลักที่ถือว่าเป็นรหัสวิชา: มีในทะเบียน หรือหน้าตาเป็นรหัสวิชา สจล. (ขึ้นต้น 01)
+    แม้ไม่มีในทะเบียน — ถามวิชาที่ไม่มีจริง ("01236999") ต้องได้คำตอบว่าไม่พบ ไม่ใช่ถูกถามกลับว่าหลักสูตรไหน
+    (eval T01 พังรอบ 20 ธ.ค. เพราะตัดรหัสที่ไม่มีในทะเบียนทิ้งหมด)
+    เบอร์โทรไทยไม่มี 8 หลัก ส่วนรหัสนักศึกษาขึ้นต้นด้วยปี (6x) จึงไม่ชนกัน
+    """
+    if NOT_COURSE_CODE_RE.search(q):
+        known = known_course_codes()
+        return [c for c in COURSE_CODE_RE.findall(q) if c in known]
+    known = known_course_codes()
+    return [c for c in COURSE_CODE_RE.findall(q) if not known or c in known or c.startswith("01")]
+
+
 def route(query: str) -> dict | None:
-    """คืน dict เส้นทางถ้าตัดสินได้ทันที ไม่งั้นคืน None ให้ไปต่อที่ LLM"""
+    """
+    กฎที่ "ตัดสินเอง" — เหลือเฉพาะ 3 แบบที่ผิดไม่ได้ด้วยโครงสร้างของคำถาม (ตัดสินใหม่ 20 ธ.ค. 2569)
+      1. ทักทายล้วน ๆ ไม่มีคำถามต่อท้าย
+      2. มีรหัสวิชา 8 หลักที่มีจริงในทะเบียน
+      3. ระบุทั้งภาคเรียน + หลักสูตร + คำว่าเรียน/วิชา
+    กฎจับคำอื่น ๆ (ค่าเทอม อาชีพ ชื่ออาจารย์ ฯลฯ) เคยตัดสินผิดเพราะภาษาไทยไม่มีเว้นวรรค
+    เช่น "line follower robot" → ตอบเบอร์ติดต่อ, "ประธานนักศึกษา" → ประวัติอาจารย์ชื่อประธาน
+    ตอนนี้กฎพวกนั้นเป็นแค่ "คำใบ้" ให้ Gemini (rule_hints) และเป็นตัวสำรองตอน Gemini ล่ม (legacy_route)
+    คืน None = ให้ Gemini ตัดสิน
+    """
+    q = query.strip()
+    if not q:
+        return None
+
+    if GREETING_RE.match(q) and len(q) < 30 and not COURSE_CODE_RE.search(q) \
+            and not _after_greeting(q):
+        return {"route": "NO_RETRIEVAL", "intent": "smalltalk", "standalone_query": q,
+                "entities": {}, "program_filter": [], "needs_image": False,
+                "confidence": 0.95, "decided_by": "fastpath:ทักทาย"}
+
+    # สองคำถามในประโยคเดียว → ให้ Gemini แตกเป็นคำถามย่อย แม้มีรหัสวิชาก็ตาม
+    if multi_question(q):
+        return None
+
+    codes = course_codes_in(q)
+    if codes:
+        return {"route": "SQL", "intent": "course", "standalone_query": q,
+                "entities": {"course_codes": codes, "person_names": [],
+                             "semester": detect_semester(q), "plan": detect_plan(q)},
+                "program_filter": detect_program(q), "needs_image": False,
+                "confidence": 0.99, "decided_by": "fastpath:พบรหัสวิชา 8 หลัก"}
+
+    sem = detect_semester(q)
+    progs = detect_program(q)
+    if sem and progs and re.search(r"(เรียน|วิชา|หน่วยกิต|ลงทะเบียน|ตาราง)", q) \
+            and not fact_topics(q) and not CAREER_RE.search(q):
+        return {"route": "SQL", "intent": "course", "standalone_query": q,
+                "entities": {"course_codes": [], "person_names": [], "semester": sem,
+                             "plan": detect_plan(q)},
+                "program_filter": progs, "needs_image": False,
+                "confidence": 0.92,
+                "decided_by": f"fastpath:ระบุเทอม {sem} + หลักสูตร {progs[0]}"}
+    return None
+
+
+def rule_hints(query: str) -> str:
+    """
+    สิ่งที่กฎจับคำเจอ ส่งให้ Gemini เป็นข้อมูลประกอบ — ไม่ใช่คำสั่ง
+    บอกชัดว่าอาจผิด เพราะกฎพวกนี้ดูแค่คำ ไม่ดูความหมาย
+    """
+    q = query.strip()
+    bits = []
+    topics = fact_topics(q)
+    if topics:
+        names = {"fee": "ค่าเทอม/ค่าใช้จ่าย", "admission": "การรับสมัคร/จำนวนรับ/คะแนน",
+                 "dates": "วันรับสมัคร", "duration": "ระยะเวลาเรียน/ปริญญา", "contact": "ที่ตั้ง/ช่องทางติดต่อ"}
+        bits.append("พบคำที่อาจเกี่ยวกับ: " + ", ".join(names[t] for t in topics)
+                    + f" (fact_topics ที่เป็นไปได้: {', '.join(topics)})")
+    q_names = re.sub(r"ประธาน(หลักสูตร|สาขา)", "", q)
+    hit = [n for n in known_person_names() if n in q_names]
+    if hit:
+        bits.append("พบคำที่ตรงกับชื่ออาจารย์: " + ", ".join(hit[:3])
+                    + " (บางชื่อเป็นคำทั่วไปด้วย เช่น ประธาน สาหร่าย — ดูว่าผู้ใช้หมายถึงอาจารย์จริงไหม)")
+    progs = detect_program(q)
+    if progs:
+        bits.append("หลักสูตรที่อาจหมายถึง: " + ", ".join(progs))
+    sem = detect_semester(q)
+    if sem:
+        bits.append(f"ภาคเรียนที่อาจหมายถึง: {sem} (ปี/เทอม)")
+    unknown = [c for c in COURSE_CODE_RE.findall(q) if c not in course_codes_in(q)]
+    if unknown:
+        bits.append(f"เลข 8 หลัก {', '.join(unknown)} ไม่ใช่รหัสวิชาในทะเบียน (อาจเป็นเบอร์โทร/รหัสนักศึกษา)")
+    if not bits:
+        return ""
+    return ("คำใบ้จากการจับคำอัตโนมัติ (อาจผิด — ตัดสินจากความหมายของทั้งประโยคเอง "
+            "ถ้าคำนั้นไม่ได้หมายถึงเรื่องดังกล่าวให้ไม่ต้องสนใจ):\n"
+            + "\n".join(f"  - {b}" for b in bits) + "\n\n")
+
+
+def legacy_route(query: str) -> dict | None:
+    """
+    กฎชุดเต็มแบบเดิม — ใช้เฉพาะตอนเรียก Gemini ไม่ได้ (ไม่มี key / โควตาหมด / ล่ม)
+    ผิดบ้างแต่ยังดีกว่าส่งทุกคำถามไปค้นเอกสารอย่างเดียว
+    """
     q = query.strip()
     if not q:
         return None
 
     # ทักทายสั้น ๆ เท่านั้น — "สวัสดีครับ วิชา 01236611 กี่หน่วยกิต" ต้องไปตอบคำถาม ไม่ใช่ทักกลับ
-    if GREETING_RE.match(q) and len(q) < 30 and not COURSE_CODE_RE.search(q):
+    # ต้องไม่มีอะไรเหลือหลังตัดคำทักทาย — "สวัสดี แนะนำสาขานี้หน่อย" สั้นไม่ถึง 30 ตัวอักษร
+    # แต่มีคำขอจริงต่อท้าย เดิมได้ข้อความแนะนำตัวสำเร็จรูปกลับไปโดยไม่ตอบเรื่องที่ขอ
+    if GREETING_RE.match(q) and len(q) < 30 and not COURSE_CODE_RE.search(q) \
+            and not _after_greeting(q):
         return {"route": "NO_RETRIEVAL", "intent": "smalltalk", "standalone_query": q,
                 "entities": {}, "program_filter": [], "needs_image": False,
                 "confidence": 0.95, "decided_by": "fastpath:ทักทาย"}
@@ -177,10 +372,36 @@ def route(query: str) -> dict | None:
                 "program_filter": detect_program(q), "needs_image": False,
                 "confidence": 0.99, "decided_by": "fastpath:พบรหัสวิชา 8 หลัก"}
 
+    # สองคำถามคนละเรื่องในประโยคเดียว → กฎไม่มั่นใจ ให้ LLM ตัดสิน (ส่วนใหญ่ได้ MULTI แตกเป็นคำถามย่อย)
+    if multi_question(q):
+        return None
+
+    # ค่าเทอม / จำนวนรับ / เกณฑ์คะแนน / ที่ตั้ง-ติดต่อ → ตาราง program_facts (ต้องมาก่อน LIVE_RE
+    # ซึ่งจับ "รับกี่คน" แล้วส่งให้ LLM เดา) · ถามชื่ออาจารย์ เช่น "ติดต่ออาจารย์ปิติเขต" ไม่นับ
+    topics = fact_topics(q)
+    # ถามเทียบ ("สองปริญญาแพงกว่าปกติมั้ย") → แสดงทุกหลักสูตร และห้ามเติมหลักสูตรจากบทสนทนาก่อนหน้า
+    # แต่ "และ/กับ" ที่แค่เชื่อมสองหัวข้อ ("ค่าเทอมและจำนวนรับของสองปริญญา") ไม่ใช่การเทียบ
+    # → เทียบเมื่อเจอ 2 หลักสูตรขึ้นไป หรือเจอหลักสูตรเดียวแต่มีคำเรียกอีกฝั่ง ("ไอโอทีกับสองปริญญา")
+    # ไม่เจอหลักสูตรเลย → ไม่ถือว่าเทียบ ให้ state เติมหลักสูตรที่คุยค้างอยู่ได้ (ถามต่อเนื่อง)
+    named = detect_program(q)
+    compare = bool(COMPARE_RE.search(q) or "กว่า" in q or len(named) >= 2
+                   or (re.search(r"กับ|และ", q) and len(named) == 1
+                       and re.search(r"ไอโอที|\biot\b|ปกติ|ป\.ตรี|ต่อเนื่อง|ป\.โท|ป\.เอก", q, re.IGNORECASE)))
+    if topics and not any(n in q for n in known_person_names()) and not re.search(r"อาจารย์|อ\.", q):
+        return {"route": "SQL", "intent": "facts", "standalone_query": q,
+                "entities": {"course_codes": [], "person_names": [], "semester": None,
+                             "fact_topics": topics},
+                "program_filter": [] if compare else named, "all_programs": compare,
+                "needs_image": False,
+                "confidence": 0.9, "decided_by": f"fastpath:ข้อเท็จจริง ({', '.join(topics)})"}
+
     if LIVE_RE.search(q):
         return None      # เรื่องรับสมัครเปลี่ยนทุกปี ให้ LLM ตัดสินว่าต้องดึงสดไหม
 
-    if COMPARE_RE.search(q) and not PLAN_RE.search(q):   # เทียบแผนในหลักสูตรเดียว ทะเบียนตอบได้
+    # ตัดชื่อหลักสูตรต่อเนื่อง "วิศวกรรมคอมพิวเตอร์และไอโอที" ออกก่อนเช็ก ไม่งั้นคำว่า "วิศวกรรมคอม"
+    # ในชื่อหลักสูตรทำให้ถูกนับเป็นคำถามเทียบสาขา แล้วหลุดจากเส้น SQL (ถามกี่หน่วยกิตเลยหาไม่เจอ)
+    q_cmp = re.sub(r"วิศวกรรมคอมพิวเตอร์และไอโอที|คอมพิวเตอร์และไอโอที", "", q)
+    if COMPARE_RE.search(q_cmp) and not PLAN_RE.search(q):   # เทียบแผนในหลักสูตรเดียว ทะเบียนตอบได้
         return None      # คำถามเชิงเทียบต้องให้ LLM แตกเป็นคำถามย่อย (เส้น MULTI)
 
     # ระบุทั้งภาคเรียนและหลักสูตร = query ตารางได้ตรง ๆ ไม่ต้องตีความอะไรเพิ่ม
@@ -194,7 +415,9 @@ def route(query: str) -> dict | None:
                 "confidence": 0.92,
                 "decided_by": f"fastpath:ระบุเทอม {sem} + หลักสูตร {progs[0]}"}
 
-    hit = [n for n in known_person_names() if n in q]
+    # "ประธานหลักสูตร" ไม่ใช่ชื่อคน (แต่มีอาจารย์ชื่อ ประธาน บุรณศิริ) — ตัดออกก่อนหาชื่อ
+    q_names = re.sub(r"ประธาน(หลักสูตร|สาขา)", "", q)
+    hit = [n for n in known_person_names() if n in q_names]
     if not hit and PEOPLE_LIST_RE.search(q):
         return {"route": "SQL", "intent": "people", "standalone_query": q,
                 "entities": {"course_codes": [], "person_names": [], "semester": None},
@@ -229,7 +452,20 @@ def route(query: str) -> dict | None:
                 "entities": {"course_codes": [], "person_names": [], "semester": None,
                              "plan": None},
                 "program_filter": progs, "needs_image": False,
+                # ถามความต่าง/เลือกได้ไหม (ไม่ใช่ตัวเลข) และไม่รู้หลักสูตร → ใช้สองหลักสูตรที่มีแผนให้เลือก
+                # ไม่ถามกลับ ตามนโยบาย "คำถามบรรยายตอบภาพรวมเลย" (ดู clarify.py)
+                "default_programs": [] if re.search(r"หน่วยกิต|วิชา|เทอม", q)
+                else [LATEST["bachelor"], LATEST["dual"]],
                 "confidence": 0.85, "decided_by": "fastpath:ถามแผนการเรียน"}
+
+    # ขอแผนการเรียนทั้งหลักสูตร ("ตลอด 4 ปี", "วิชาทั้งหมด") → ทุกภาคเรียนจากตาราง (semester "ALL")
+    # ไม่ระบุหลักสูตรก็ส่งไปถามกลับตามปกติ (intent course)
+    if not sem and FULL_PLAN_RE.search(q) and re.search(r"(เรียน|วิชา|ผัง)", q):
+        return {"route": "SQL", "intent": "course", "standalone_query": q,
+                "entities": {"course_codes": [], "person_names": [], "semester": "ALL",
+                             "plan": plan},
+                "program_filter": progs, "needs_image": True,
+                "confidence": 0.9, "decided_by": "fastpath:แผนการเรียนทั้งหลักสูตร"}
 
     if WANTS_MAP_RE.search(q):
         return {"route": "SQL", "intent": "program", "standalone_query": q,
@@ -245,7 +481,9 @@ def route(query: str) -> dict | None:
                 "program_filter": progs, "needs_image": False,
                 "confidence": 0.9, "decided_by": "fastpath:ถามหน่วยกิตรวม"}
 
-    if CAREER_RE.search(q):
+    # มีคำว่าจบ (จบไป/จบแล้ว) = ถามอาชีพแน่ ยกเว้น "โปรเจกต์จบ/โครงงานจบ" ซึ่งเป็นเรื่องระหว่างเรียน
+    after_grad = re.search(r"(?<!โปรเจกต์)(?<!โปรเจค)(?<!โครงงาน)จบ", q)
+    if CAREER_RE.search(q) and not (NOT_CAREER_RE.search(q) and not after_grad):
         return {"route": "VECTOR", "intent": "career", "standalone_query": q,
                 "entities": {}, "program_filter": progs, "needs_image": False,
                 "confidence": 0.85, "decided_by": "fastpath:ถามเรื่องอาชีพ"}

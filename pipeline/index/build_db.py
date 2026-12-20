@@ -91,7 +91,8 @@ CREATE TABLE chunks (
     has_table    INTEGER,
     n_chars      INTEGER,
     content      TEXT,
-    embed_text   TEXT
+    embed_text   TEXT,
+    context      TEXT      -- บริบทนำหน้า (Contextual Retrieval) จาก store/chunk_context.json
 );
 CREATE INDEX idx_chunks_program ON chunks(program_id);
 CREATE INDEX idx_chunks_type    ON chunks(doc_type);
@@ -105,6 +106,16 @@ CREATE TABLE assets (
     person_id  TEXT,
     program_id TEXT
 );
+
+DROP TABLE IF EXISTS program_facts;
+CREATE TABLE program_facts (
+    program_id TEXT,      -- dept = ข้อมูลระดับภาควิชา
+    key        TEXT,
+    value      TEXT,      -- NULL = ไม่มีข้อมูล ให้บอตบอกตรง ๆ
+    note       TEXT,
+    source     TEXT
+);
+CREATE INDEX idx_facts_program ON program_facts(program_id);
 
 DROP TABLE IF EXISTS chunks_fts;
 CREATE VIRTUAL TABLE chunks_fts USING fts5(
@@ -212,13 +223,23 @@ def main() -> None:
     # ── chunk ข้อความ + ดัชนีค้นคำ ─────────────────────────────────
     con.executemany("""INSERT INTO chunks VALUES
         (:id,:doc_type,:program_id,:source_label,:source_file,:page_number,:printed_page,
-         :url,:extraction,:has_table,:n_chars,:content,:embed_text)""",
-        [{**c, "has_table": int(c["has_table"]),
+         :url,:extraction,:has_table,:n_chars,:content,:embed_text,:context)""",
+        [{**c, "has_table": int(c["has_table"]), "context": c.get("context"),
           "program_id": c.get("program_id"), "url": c.get("url"),
           "page_number": c.get("page_number"), "printed_page": c.get("printed_page")}
          for c in chunks])
+    # ดัชนีคำรวมบริบทด้วย (contextual BM25) — เช่น ค้น "ค่าเทอม ป.ตรี" จะไม่ไปเจอระเบียบ ป.เอก ก่อน
+    # เพราะบริบทของชิ้นนั้นบอกว่าเป็น "ข้อบังคับบัณฑิตศึกษา" ไม่ใช่ "ค่าเทอม ป.ตรี"
     con.executemany("INSERT INTO chunks_fts(content, id) VALUES (?,?)",
-                    [(c["content"], c["id"]) for c in chunks])
+                    [(f"{c.get('context') or ''}\n{c['content']}", c["id"]) for c in chunks])
+
+    # ── ข้อเท็จจริงสั้น ๆ ที่ต้องแม่น (ค่าเทอม จำนวนรับ ที่ตั้ง ...) ───────
+    facts_file = STORE / "program_facts.json"
+    if facts_file.exists():
+        facts = json.loads(facts_file.read_text(encoding="utf-8"))["facts"]
+        con.executemany("INSERT INTO program_facts VALUES (:program_id,:key,:value,:note,:source)",
+                        [{"note": None, **f} for f in facts])
+        print(f"   ข้อเท็จจริงหลักสูตร: {len(facts)} รายการ")
 
     # ── รูปที่บอตส่งกลับได้ ────────────────────────────────────────
     assets = []
