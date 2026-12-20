@@ -23,6 +23,7 @@ CASES = [
     ("สวัสดีครับ", "NO_RETRIEVAL", "ทักทายล้วน"),
     ("ขอบคุณมากครับ", "NO_RETRIEVAL", "ขอบคุณล้วน"),
     ("01236611 คือวิชาอะไร", "SQL", "รหัสวิชาที่มีจริง"),
+    ("วิชา 01236999 เรียนเกี่ยวกับอะไร", "SQL", "รหัสแบบ สจล. ที่ไม่มีจริง → ค้นแล้วตอบว่าไม่พบ (eval T01)"),
     ("ปี 1 เทอม 1 หลักสูตร 2569 เรียนอะไรบ้าง", "SQL", "ระบุเทอม+หลักสูตร"),
     # ── ทักทาย + คำถาม ต้องไม่ถูกทักกลับ (เพื่อนแก้ไว้ ห้ามพังซ้ำ) ──
     ("สวัสวดีครับ ค่าเทอมเท่าไร", LLM, "พิมพ์ผิด + มีคำถาม"),
@@ -58,7 +59,9 @@ VALIDATE = [
     ({"person_names": ["อ.ปิติเขต"]}, "person_names", None, "มีคำนำหน้า → ชื่อจริง"),
     ({"person_names": ["สมชาย ใจดี"]}, "person_names", [], "ไม่มีในทะเบียน → ตัดทิ้ง"),
     ({"course_codes": ["01234567", "01236611"]}, "course_codes", ["01236611"], "เบอร์โทร → ตัดทิ้ง"),
+    ({"course_codes": ["01236999"]}, "course_codes", ["01236999"], "รหัสแบบ สจล. ที่ไม่มีจริง → เก็บไว้ ให้ตอบว่าไม่พบ (T01)"),
 ]
+VALIDATE_Q = {"เบอร์โทร → ตัดทิ้ง": "เบอร์ 01234567 กับวิชา 01236611"}
 
 
 def main() -> int:
@@ -73,7 +76,8 @@ def main() -> int:
 
     print()
     for ent, key, want, why in VALIDATE:
-        out = validate({"route": "SQL", "intent": "people", "program_filter": [], "entities": dict(ent)}, "")
+        out = validate({"route": "SQL", "intent": "people", "program_filter": [], "entities": dict(ent)},
+                       VALIDATE_Q.get(why, ""))
         got = out["entities"][key]
         ok = (got == want) if want is not None else (len(got) == 1 and "ปิติเขต" in got[0])
         bad += not ok
@@ -91,6 +95,26 @@ def main() -> int:
     ok = out["intent"] == "program"
     bad += not ok
     print(f"{'✅' if ok else '❌'} ถามหน่วยกิตแต่ Gemini ให้ facts → ย้ายเป็น {out['intent']}")
+
+    # eval M08: ถามหน่วยกิตรวมทั้งปี Gemini ให้ intent=course + ชื่อวิชา → ต้องถูกย้ายไปทะเบียนหลักสูตร
+    out = validate({"route": "SQL", "intent": "course", "program_filter": ["iot_bachelor_2569"],
+                    "entities": {"course_names": ["CALCULUS 1"]}},
+                   "ปี 1 ทั้งปีของหลักสูตรไอโอที 2569 เรียนรวมกี่หน่วยกิต")
+    ok = out["intent"] == "program" and not out["entities"]["course_names"]
+    bad += not ok
+    print(f"{'✅' if ok else '❌'} หน่วยกิตรวมทั้งปีแต่ Gemini ให้ชื่อวิชา → {out['intent']} (M08)")
+    out = validate({"route": "SQL", "intent": "course", "program_filter": ["iot_bachelor_2569"],
+                    "entities": {"course_names": ["คณิต"]}}, "วิชาคณิตหลักสูตร 2569 กี่หน่วยกิต")
+    ok = out["intent"] == "course"
+    bad += not ok
+    print(f"{'✅' if ok else '❌'} ถามหน่วยกิตของวิชา → ต้องคงเป็น course ({out['intent']})")
+
+    for sem, want in (("1", None), ("ปี 1", None), ("1/2", "1/2"), ("ALL", "ALL")):
+        out = validate({"route": "SQL", "intent": "course", "program_filter": [],
+                        "entities": {"semester": sem}}, "เรียนอะไร")
+        ok = out["entities"]["semester"] == want
+        bad += not ok
+        print(f"{'✅' if ok else '❌'} ภาคเรียน '{sem}' → {out['entities']['semester']}")
 
     print("\nผ่านทั้งหมด" if not bad else f"\nไม่ผ่าน {bad} ข้อ")
     return 1 if bad else 0

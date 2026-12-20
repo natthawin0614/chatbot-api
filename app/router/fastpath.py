@@ -249,6 +249,23 @@ def known_course_codes() -> frozenset[str]:
         con.close()
 
 
+NOT_COURSE_CODE_RE = re.compile(r"เบอร์|โทร|มือถือ|รหัสนักศึกษา|รหัส\s*นศ|เลขบัตร|บัญชี")
+
+
+def course_codes_in(q: str) -> list[str]:
+    """
+    เลข 8 หลักที่ถือว่าเป็นรหัสวิชา: มีในทะเบียน หรือหน้าตาเป็นรหัสวิชา สจล. (ขึ้นต้น 01)
+    แม้ไม่มีในทะเบียน — ถามวิชาที่ไม่มีจริง ("01236999") ต้องได้คำตอบว่าไม่พบ ไม่ใช่ถูกถามกลับว่าหลักสูตรไหน
+    (eval T01 พังรอบ 20 ธ.ค. เพราะตัดรหัสที่ไม่มีในทะเบียนทิ้งหมด)
+    เบอร์โทรไทยไม่มี 8 หลัก ส่วนรหัสนักศึกษาขึ้นต้นด้วยปี (6x) จึงไม่ชนกัน
+    """
+    if NOT_COURSE_CODE_RE.search(q):
+        known = known_course_codes()
+        return [c for c in COURSE_CODE_RE.findall(q) if c in known]
+    known = known_course_codes()
+    return [c for c in COURSE_CODE_RE.findall(q) if not known or c in known or c.startswith("01")]
+
+
 def route(query: str) -> dict | None:
     """
     กฎที่ "ตัดสินเอง" — เหลือเฉพาะ 3 แบบที่ผิดไม่ได้ด้วยโครงสร้างของคำถาม (ตัดสินใหม่ 20 ธ.ค. 2569)
@@ -274,8 +291,7 @@ def route(query: str) -> dict | None:
     if multi_question(q):
         return None
 
-    known = known_course_codes()
-    codes = [c for c in COURSE_CODE_RE.findall(q) if not known or c in known]
+    codes = course_codes_in(q)
     if codes:
         return {"route": "SQL", "intent": "course", "standalone_query": q,
                 "entities": {"course_codes": codes, "person_names": [],
@@ -320,7 +336,7 @@ def rule_hints(query: str) -> str:
     sem = detect_semester(q)
     if sem:
         bits.append(f"ภาคเรียนที่อาจหมายถึง: {sem} (ปี/เทอม)")
-    unknown = [c for c in COURSE_CODE_RE.findall(q) if c not in known_course_codes()]
+    unknown = [c for c in COURSE_CODE_RE.findall(q) if c not in course_codes_in(q)]
     if unknown:
         bits.append(f"เลข 8 หลัก {', '.join(unknown)} ไม่ใช่รหัสวิชาในทะเบียน (อาจเป็นเบอร์โทร/รหัสนักศึกษา)")
     if not bits:
