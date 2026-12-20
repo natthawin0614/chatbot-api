@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import type { Message } from '../types/chat';
-const message = (role: Message['role'], text: string): Message => ({id: crypto.randomUUID(), role, text, time: new Date().toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'})});
+// crypto.randomUUID มีเฉพาะ https/localhost — เปิดผ่าน http://IP-ในวง-LAN แล้วจะ throw จนแชตค้าง
+let seq = 0;
+const newId = () => (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `m${Date.now()}-${seq++}`);
+const message = (role: Message['role'], text: string): Message => ({id: newId(), role, text, time: new Date().toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'})});
 // ข้อความต้อนรับย้ายไปเป็นหน้าเริ่ม (StartScreen) — ห้องแชตเริ่มว่าง
 export function useChatStream() {
   const [messages,setMessages] = useState<Message[]>([]);
@@ -12,9 +15,9 @@ export function useChatStream() {
   const update = (id:string, patch:Partial<Message>) => setMessages(ms=>ms.map(m=>m.id===id?{...m,...patch}:m));
   async function ask(text:string, choiceId?:string) {
     text=text.trim(); if(!text || control.current) return;
-    const controller=new AbortController(); control.current=controller; setBusy(true);
-    const bot=message('bot',''); let answer=''; let ended=false; let doneEvent=false;
-    setMessages(ms=>[...ms.map(m=>m.id===choiceId?{...m,used:true}:m),message('user',text),bot]);
+    const bot=message('bot',''); const userMsg=message('user',text);
+    const controller=new AbortController(); control.current=controller; setBusy(true); let answer=''; let ended=false; let doneEvent=false;
+    setMessages(ms=>[...ms.map(m=>m.id===choiceId?{...m,used:true}:m),userMsg,bot]);
     try {
       const res=await fetch(api('/api/ask/stream'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:text,session_id:sid.current}),signal:controller.signal});
       if(!res.ok || !res.body) {
