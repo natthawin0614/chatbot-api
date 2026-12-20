@@ -1,10 +1,26 @@
 // ข้อความหนึ่งก้อน (Figma: component "Chat/User bubble" และ "Chat/Bot message")
-import Markdown from 'react-markdown';
+import { Children, Fragment, type ReactNode } from 'react';
+import Markdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { api } from '../api';
 import type { Message } from '../types/chat';
 import SourceList from './SourceList';
 import { WifiMark } from './Icons';
+
+// Gemini ชอบใส่ <br> ในช่องตาราง (ตาราง Markdown ขึ้นบรรทัดใหม่ในช่องไม่ได้)
+// react-markdown ไม่แปลง HTML ดิบ (กันโค้ดแปลกจากคำตอบ) → เปลี่ยน <br> เป็นตัวคั่นพิเศษ
+// แล้วค่อยแตกเป็น <br/> ตอนแสดง — HTML แท็กอื่นยังแสดงเป็นตัวหนังสือเหมือนเดิม
+const BR = '\uE000';
+const withBreaks = (children: ReactNode): ReactNode =>
+  Children.map(children, c => typeof c === 'string' && c.includes(BR)
+    ? c.split(BR).map((part, i) => <Fragment key={i}>{i > 0 && <br />}{part}</Fragment>)
+    : c);
+const mdComponents: Components = Object.fromEntries(
+  (['td', 'th', 'p', 'li'] as const).map(tag => [tag, ({ node: _n, children, ...props }: any) => {
+    const Tag = tag;
+    return <Tag {...props}>{withBreaks(children)}</Tag>;
+  }]));
+const prepare = (text: string) => text.replace(/<br\s*\/?>/gi, BR);
 
 export default function MessageBubble({ message: m, busy, onChoice }: {
   message: Message; busy: boolean; onChoice: (text: string, id: string) => void;
@@ -18,7 +34,7 @@ export default function MessageBubble({ message: m, busy, onChoice }: {
       <div className="bot-head"><span className="avatar"><WifiMark size={18} /></span>NongAuanIoT</div>
       <div className="bubble-bot">
         {m.text
-          ? <div className="md"><Markdown remarkPlugins={[remarkGfm]}>{m.text}</Markdown></div>
+          ? <div className="md"><Markdown remarkPlugins={[remarkGfm]} components={mdComponents}>{prepare(m.text)}</Markdown></div>
           : <div className="status-line">{m.status || 'กำลังอ่านคำถาม…'}<span className="dots"><i /><i /><i /></span></div>}
         {!!m.images?.length && (
           <div className="imgs">
