@@ -12,7 +12,7 @@
 """
 from __future__ import annotations
 
-import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -65,62 +65,64 @@ SYSTEM = (
 )
 
 
+# Qwen (ปิดการคิด) มีคำจีน/เวียดนามหลุดมากลางประโยคไทยบ้าง เช่น "ต้องรับ荷载ทั้งสองด้าน" (วัด 23 ธ.ค. 2569)
+# และชอบเติมชื่อวิชาจากความรู้ทั่วไป — เตือนท้ายคำถามได้ผลกว่าใส่ในกฎยาว ๆ ข้างบน
+REMINDER = ("\n\n(ก่อนตอบ: เขียนภาษาไทย ใช้อังกฤษได้เฉพาะชื่อเฉพาะและศัพท์เทคนิค ห้ามมีคำภาษาจีน เวียดนาม หรือภาษาอื่น "
+            "· ห้ามยกชื่อวิชา ตัวเลข หรือโครงการที่ไม่มีในบริบท แม้จะเขียนว่า \"โดยทั่วไป\" "
+            "· ตอบเท่าที่ถาม สั้นกระชับ ไม่ต้องมีหัวข้อ # · ไม่ต้องพูดถึงคำว่า \"บริบท\")")
+# เวียดนาม · ซีริลลิก · อาหรับ · จีน/ญี่ปุ่น · เกาหลี (รวมตัวละตินที่ติดกันเป็นคำเดียว)
+_ALIEN = "\u01a0-\u01b0\u0110\u0111\u1ea0-\u1ef9\u0400-\u04ff\u0600-\u06ff\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af"
+ALIEN_RE = re.compile(rf"[A-Za-z]*[{_ALIEN}][A-Za-z{_ALIEN}]*")
+
+
 def stream_answer(query: str, context: str, extra_rule: str = "",
                   system_override: str | None = None):
     """คืนข้อความทีละชิ้นจากโมเดล — yield dict {"type": "delta"|"model_note"|"error"}"""
-    from app.llm import (AI_BUSY, answer_client, first_text_limit,
-                         mark_failed, order_models, stream_chunks)
-    client, types = answer_client()
-    if client is None:
-        yield {"type": "error", "text": "ไม่พบ GEMINI_API_KEY"}
+    from app.llm import (AI_BUSY, LLMError, NO_KEY, first_text_limit, has_key, mark_failed, model_name,
+                         retry_delay, stream_chunks, stream_text, worth_retry)
+    if not has_key():
+        yield {"type": "error", "text": NO_KEY}
         return
-    primary = os.getenv("GEMINI_MODEL_ANSWER", "gemini-3.5-flash-lite")
-    # โมเดลสำรองเมื่อตัวหลักตอบ 503 (Google แน่น) — โควตาแยกกันตามโมเดล จึงมักยังว่างอยู่
-    backup = os.getenv("GEMINI_MODEL_FALLBACK", "gemini-3.1-flash-lite")
-    models = order_models([primary] + ([backup] if backup and backup != primary else []))
-
-    cfg = types.GenerateContentConfig(
-        system_instruction=system_override or (SYSTEM + extra_rule),
-        temperature=0.2, max_output_tokens=4096,
-        automatic_function_calling={"disable": True})
-    prompt = f"บริบท:\n\n{context}\n\n---\n\nคำถาม: {query}"
+    system = system_override or (SYSTEM + extra_rule)
+    prompt = f"บริบท:\n\n{context}\n\n---\n\nคำถาม: {query}{REMINDER}"
+    thai_only = not ALIEN_RE.search(query)     # ผู้ใช้พิมพ์ภาษานั้นมาเอง ไม่ต้องกรอง
 
     last_err = ""
-    for i, model in enumerate(models):
+    for retry in (False, True):
         got_any = False
         try:
-            for chunk in stream_chunks(
-                    lambda m=model: client.models.generate_content_stream(model=m, contents=prompt, config=cfg),
-                    first_text_limit(model, model != primary)):
-                piece = getattr(chunk, "text", None)
-                if piece:
-                    got_any = True
-                    yield {"type": "delta", "text": piece}
+            for piece in stream_chunks(
+                    lambda: stream_text(system, prompt, max_tokens=4096, temperature=0.2),
+                    first_text_limit(retry)):
+                got_any = True
+                if thai_only and ALIEN_RE.search(piece):
+                    if not retry:
+                        raise RuntimeError("มีภาษาอื่นปนในคำตอบ")     # ให้เขียนใหม่ทั้งหมด
+                    piece = ALIEN_RE.sub("", piece)              # ครั้งที่สองยังปน → ตัดคำนั้นทิ้ง
+                yield {"type": "delta", "text": piece}
             if not got_any:
-                raise RuntimeError("โมเดลตอบกลับมาว่างเปล่า")   # ให้โมเดลถัดไปลองแทน
-            why = f"ตัวหลักล้ม: {last_err}" if i else "ข้ามตัวหลักที่เพิ่งเงียบไป"
-            yield {"type": "model_note", "text": model if model == primary else f"{model} (สำรอง — {why})"}
+                raise RuntimeError("โมเดลตอบกลับมาว่างเปล่า")
+            yield {"type": "model_note", "text": model_name() + (f" (ลองซ้ำ — รอบแรกล้ม: {last_err})" if retry else "")}
             return
         except Exception as exc:  # noqa: BLE001
-            mark_failed(model, exc)
+            mark_failed(exc)
             last_err = (str(exc).splitlines() or [type(exc).__name__])[0][:80]
-            if got_any:
-                if i + 1 < len(models):
-                    # ล้มกลางคำตอบ — สั่งให้ผู้รับล้างข้อความที่ส่งไปแล้ว แล้วให้โมเดลสำรองเขียนใหม่ทั้งหมด
-                    # (ต่อท้ายข้อความครึ่งเดียวของอีกโมเดลไม่ได้ ประโยคจะไม่ต่อกัน)
+            # คีย์ผิด / โควตาหมด ลองซ้ำไปก็ไม่ได้ — นอกนั้น (เงียบ หลุด แน่น ตอบว่าง) ลองอีกหนึ่งครั้ง
+            if not retry and (worth_retry(exc) or not isinstance(exc, LLMError)):
+                if got_any:
+                    # ล้มกลางคำตอบ — ให้ผู้รับล้างข้อความที่ส่งไปแล้ว แล้วเขียนใหม่ทั้งหมด
                     yield {"type": "reset"}
-                    yield {"type": "model_note", "text": f"{model} ล้มกลางทาง: {last_err} → เขียนใหม่ด้วยตัวสำรอง"}
-                    time.sleep(0.5)
-                    continue
-                yield {"type": "error", "text": "คำตอบขาดช่วงเพราะเซิร์ฟเวอร์ AI ของ Google "
-                                                "ไม่ว่างชั่วคราว ลองถามใหม่อีกครั้งได้ครับ"}
-                yield {"type": "model_note", "text": f"{model} ล้มกลางทาง: {last_err}"}
-                return
-            if i + 1 < len(models):
-                time.sleep(0.5)
+                    yield {"type": "model_note", "text": f"ล้มกลางทาง: {last_err} → เขียนใหม่"}
+                time.sleep(retry_delay(exc))
                 continue
+            if got_any:
+                yield {"type": "error", "text": "คำตอบขาดช่วงเพราะเซิร์ฟเวอร์ AI ไม่ว่างชั่วคราว "
+                                                "ลองถามใหม่อีกครั้งได้ครับ"}
+                yield {"type": "model_note", "text": f"ล้มกลางทาง: {last_err}"}
+                return
+            break
     yield {"type": "error", "text": AI_BUSY, "no_answer": True}
-    yield {"type": "model_note", "text": f"ทุกโมเดลล้ม: {last_err}"}
+    yield {"type": "model_note", "text": f"AI ล้ม: {last_err}"}
 
 
 def ask_stream(query: str, state=None, use_rerank: bool = True):

@@ -14,7 +14,6 @@
 from __future__ import annotations
 
 import argparse
-import os
 import sys
 import time
 from pathlib import Path
@@ -46,35 +45,16 @@ def build_context(hits: list[dict]) -> str:
     return "\n\n---\n\n".join(parts)
 
 
-def generate(query: str, hits: list[dict], model: str | None = None) -> tuple[str, str]:
-    try:
-        from dotenv import load_dotenv
-        load_dotenv(ROOT / ".env")
-    except ImportError:
-        pass
-    key = os.getenv("GEMINI_API_KEY")
-    if not key:
-        return "", "ไม่พบ GEMINI_API_KEY"
-    model = model or os.getenv("GEMINI_MODEL_ANSWER", "gemini-3.5-flash-lite")
-
-    from google import genai
-    from google.genai import types
-    client = genai.Client(api_key=key)
-    cfg = types.GenerateContentConfig(
-        system_instruction=SYSTEM, temperature=0.2, max_output_tokens=2048,
-        automatic_function_calling={"disable": True},
-    )
+def generate(query: str, hits: list[dict]) -> tuple[str, str]:
+    from app import llm
+    if not llm.has_key():
+        return "", llm.NO_KEY
     prompt = f"เอกสารอ้างอิง:\n\n{build_context(hits)}\n\n---\n\nคำถาม: {query}"
     try:
-        resp = client.models.generate_content(model=model, contents=prompt, config=cfg)
-        usage = getattr(resp, "usage_metadata", None)
-        note = model
-        if usage:
-            note += (f" · token {getattr(usage, 'prompt_token_count', 0):,}"
-                     f"→{getattr(usage, 'candidates_token_count', 0):,}")
-        return (resp.text or "").strip(), note
+        text = llm.generate(SYSTEM, prompt, max_tokens=2048, temperature=0.2, timeout=60)
+        return text.strip(), llm.model_name()
     except Exception as exc:  # noqa: BLE001
-        return "", f"เรียกโมเดลไม่สำเร็จ: {str(exc).splitlines()[0][:120]}"
+        return "", f"เรียกโมเดลไม่สำเร็จ: {(str(exc).splitlines() or [''])[0][:120]}"
 
 
 def answer(query: str, program_id: str | None = None, use_rerank: bool = True,

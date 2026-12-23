@@ -120,7 +120,7 @@ def summarize(results: list[dict]) -> dict:
         "by_kind": {k: avg(v) for (g, k), v in by.items() if g == "kind"},
         "hallucination_flags": [r["id"] for r in results if r["forbidden_found"]],
         "errors": [r["id"] for r in results if r["error"] or not r["answer"]],
-        # ข้อที่ Gemini ติดโควตา (429) ระหว่างตอบ — คะแนนข้อพวกนี้อาจต่ำเพราะโควตา ไม่ใช่เพราะบอต
+        # ข้อที่ AI ติดโควตา (429) ระหว่างตอบ — คะแนนข้อพวกนี้อาจต่ำเพราะโควตา ไม่ใช่เพราะบอต
         "quota_hit": [r["id"] for r in results if "429" in json.dumps(r.get("notes") or "")],
         "avg_seconds": round(sum(r["seconds"] for r in results) / max(len(results), 1), 1),
         # ข้อที่บอตถามกลับ — regex ให้ 0 เสมอ แต่ถ้าคำถามกำกวมจริง การถามกลับถือว่าถูก (ให้คน/judge ดู)
@@ -130,7 +130,7 @@ def summarize(results: list[dict]) -> dict:
 
 # ── LLM-as-judge (ด่านที่สอง) ─────────────────────────────────────────
 # regex ตรวจตัวเลข/อีเมล/คีย์หลุดได้แม่นและซ้ำได้ แต่ดูไม่ออกว่าคำตอบตรงคำถามไหม ปฏิเสธตรงประเด็นไหม
-# จึงให้ Claude (คนละค่ายกับ Gemini ที่เขียนคำตอบ — ไม่มีปัญหาโมเดลชมคำตอบตัวเอง) ตรวจซ้ำผ่าน `claude -p`
+# จึงให้ Claude (คนละค่ายกับ AI ที่เขียนคำตอบ — ไม่มีปัญหาโมเดลชมคำตอบตัวเอง) ตรวจซ้ำผ่าน `claude -p`
 # ใช้แพ็กเกจ Claude Code ที่มีอยู่ ไม่ต้องมี API key เพิ่ม · สเปกอยู่ใน reports/router_review_2026-12-14.md ข้อ 4
 JUDGE_PROMPT = """คุณเป็นผู้ตรวจคำตอบของแชตบอตภาควิชาวิศวกรรมไอโอทีและสารสนเทศ สจล.
 ผู้ถามคือนักเรียน ม.ปลายที่กำลังเลือกที่เรียน ตรวจตามเกณฑ์อย่างเคร่งครัด ไม่ต้องใจดี
@@ -267,9 +267,8 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--url", default="http://localhost:8000")
     ap.add_argument("--only", help="รหัสข้อคั่นด้วยจุลภาค เช่น H01,T05")
-    # free tier ของ flash-lite ได้ 15 ครั้ง/นาที และหนึ่งคำถามเรียก Gemini 2–3 ครั้ง
-    # ยิงติดกันจะชน 429 แล้วคะแนนจะวัด 'โควตา' แทน 'ความสามารถของบอต'
-    ap.add_argument("--delay", type=float, default=12.0, help="วินาทีที่พักระหว่างข้อ")
+    # หนึ่งคำถามเรียก AI 2–3 ครั้ง ยิงติดกันอาจชน 429 แล้วคะแนนจะวัด 'โควตา' แทน 'ความสามารถของบอต'
+    ap.add_argument("--delay", type=float, default=2.0, help="วินาทีที่พักระหว่างข้อ")
     ap.add_argument("--rescore", nargs="+", metavar="FILE",
                     help="ให้คะแนนคำตอบที่บันทึกไว้ใหม่ด้วยเฉลย/กติกาปัจจุบัน ไม่ยิง API (บันทึกเป็น <ชื่อเดิม>_rescored.json)")
     ap.add_argument("--set", default=str(SET), help="ไฟล์ชุดคำถาม (ค่าเริ่มต้น eval/prospective_set.json)")

@@ -46,10 +46,9 @@ async def lifespan(_app: FastAPI):
     # เวกเตอร์ชื่อวิชา (ครั้งแรกหลัง build ใหม่ใช้ ~10-20 วิ แล้วเก็บแคชที่ store/course_names.npz)
     from app.retrieve.course_match import warm
     warm()
-    # สร้าง client ของ Gemini ไว้ก่อน คำถามแรกจะได้ไม่เสียเวลาเปิดการเชื่อมต่อ
-    from app.llm import answer_client, fast_client
-    fast_client()
-    answer_client()
+    from app.llm import NO_KEY, has_key
+    if not has_key():
+        print(f"⚠️ {NO_KEY} — บอตจะยังตอบไม่ได้จนกว่าจะใส่คีย์ (ดู README)")
     # ข้อมูลรับสมัครสดจาก mytcas — ดึงเบื้องหลัง ไม่ให้เซิร์ฟเวอร์รอ (mytcas ล่มก็ยังสตาร์ทได้)
     import threading
     from app.retrieve.mytcas import start_background_refresh
@@ -78,7 +77,7 @@ class AskIn(BaseModel):
     session_id: str | None = None
 
 
-# คำถามจริงยาวไม่เกินไม่กี่ร้อยตัวอักษร — กันคนวางข้อความยาวเป็นหน้า ๆ จนเปลือง token/โควตา Gemini
+# คำถามจริงยาวไม่เกินไม่กี่ร้อยตัวอักษร — กันคนวางข้อความยาวเป็นหน้า ๆ จนเปลือง token/โควตา AI
 MAX_MESSAGE_CHARS = int(os.getenv("MAX_MESSAGE_CHARS", "1000"))
 
 

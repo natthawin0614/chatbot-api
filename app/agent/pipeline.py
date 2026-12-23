@@ -498,7 +498,7 @@ def asked_facts(a: dict, query: str) -> tuple[str, list[dict]]:
     """
     from app.router.fastpath import fact_topics
 
-    # ที่ติดต่อ/ระยะเวลาเรียนด้วย — กฎข้อเท็จจริงไม่ได้ตัดสินเส้นเองแล้ว (20 ธ.ค.) ถ้า Gemini เลือกค้นเอกสาร
+    # ที่ติดต่อ/ระยะเวลาเรียนด้วย — กฎข้อเท็จจริงไม่ได้ตัดสินเส้นเองแล้ว (20 ธ.ค.) ถ้า AI เลือกค้นเอกสาร
     # ต้องยังได้ตารางนี้ไปด้วย แนบเกินไม่เสียหาย (LLM ไม่ใช้ถ้าไม่เกี่ยว) แต่แนบขาดแล้วตอบไม่ได้
     topics = [t for t in fact_topics(query) if t in ("fee", "admission", "dates", "duration", "contact")]
     if not topics:
@@ -691,7 +691,7 @@ def generate(query: str, context: str, extra_rule: str = "",
 
 
 def set_answer(result: dict, text: str) -> None:
-    """ใส่คำตอบ — Gemini ล่มทุกตัวให้บอกผู้ใช้ตรง ๆ ว่าลองใหม่ และตั้ง error ให้ตัววัดผลไม่นับว่าตอบแล้ว"""
+    """ใส่คำตอบ — AI ล่มให้บอกผู้ใช้ตรง ๆ ว่าลองใหม่ และตั้ง error ให้ตัววัดผลไม่นับว่าตอบแล้ว"""
     from app.llm import AI_BUSY
     result["text"] = text or AI_BUSY
     if not text:

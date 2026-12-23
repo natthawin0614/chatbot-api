@@ -1,10 +1,10 @@
 """
-ทดสอบกฎ router ที่เคยตัดสินผิด — ไม่เรียก Gemini ไม่ใช้โควตา จบในไม่กี่วินาที
+ทดสอบกฎ router ที่เคยตัดสินผิด — ไม่เรียก AI ไม่ใช้โควตา จบในไม่กี่วินาที
 
 ใช้: python -m eval.test_router_rules
 
 หลัก (ตัดสิน 20 ธ.ค. 2569): กฎตัดสินเองได้แค่ 3 แบบที่ผิดไม่ได้ด้วยโครงสร้างคำถาม
-(ทักทายล้วน · รหัสวิชาที่มีจริง · ระบุเทอม+หลักสูตร) ที่เหลือต้องให้ Gemini ตัดสิน
+(ทักทายล้วน · รหัสวิชาที่มีจริง · ระบุเทอม+หลักสูตร) ที่เหลือต้องให้ AI ตัดสิน
 เจอคำถามที่กฎพลาดใหม่ ให้เพิ่มเข้า CASES ข้างล่าง แล้วแก้จนผ่าน
 """
 from __future__ import annotations
@@ -15,7 +15,7 @@ from app.router import fastpath as fp
 from app.router.analyzer import validate
 
 sys.stdout.reconfigure(encoding="utf-8")
-LLM = None   # กฎต้องไม่ตัดสินเอง → ส่งให้ Gemini
+LLM = None   # กฎต้องไม่ตัดสินเอง → ส่งให้ AI
 
 # (คำถาม, เส้นที่ต้องได้จากกฎ หรือ LLM, เหตุผล/ที่มา)
 CASES = [
@@ -36,7 +36,7 @@ CASES = [
     ("IoT เรียนเกี่ยวกับอะไร แล้วจบไปทำงานอะไรได้บ้าง", LLM, "เดิมตอบแค่เรื่องอาชีพ"),
     ("สาขานี้เรียนยากไหม ส่วนฝึกงานต้องทำที่ไหน", LLM, "สองเรื่อง"),
     ("01236611 เรียนเทอมไหน แล้วจบไปทำงานอะไรได้", LLM, "รหัสวิชา + อีกเรื่อง"),
-    # ── กฎจับคำที่เคยตัดสินผิด (ตอนนี้ต้องให้ Gemini ตัดสิน) ──
+    # ── กฎจับคำที่เคยตัดสินผิด (ตอนนี้ต้องให้ AI ตัดสิน) ──
     ("ค่าใช้จ่ายในการทำโปรเจกต์เยอะไหม", LLM, "ไม่ใช่ค่าเทอม"),
     ("เรียนเกี่ยวกับ line follower robot ไหม", LLM, "line ไม่ใช่ไลน์ติดต่อ"),
     ("ห้องแล็บอยู่ที่ไหน", LLM, "ไม่ใช่ที่ตั้งภาค"),
@@ -53,7 +53,7 @@ CASES = [
     ("ปี 1 เทอม 2 หลักสูตร 2569 เรียนอะไร ค่าเทอมเท่าไร", LLM, "เทอม+หลักสูตร แต่ถามค่าเทอมด้วย"),
 ]
 
-# ตรวจผลของ Gemini กับทะเบียน: (entities ที่ Gemini ส่งมา, ที่ต้องเหลือหลังตรวจ)
+# ตรวจผลของ AI กับทะเบียน: (entities ที่ AI ส่งมา, ที่ต้องเหลือหลังตรวจ)
 VALIDATE = [
     ({"person_names": ["พิกุนแก้ว"]}, "person_names", ["พิกุลแก้ว ตังติสานนท์"], "สะกดผิด → ชื่อจริง"),
     ({"person_names": ["อ.ปิติเขต"]}, "person_names", None, "มีคำนำหน้า → ชื่อจริง"),
@@ -71,8 +71,8 @@ def main() -> int:
         got = r["route"] if r else LLM
         ok = got == want
         bad += not ok
-        print(f"{'✅' if ok else '❌'} {str(got or '→Gemini'):<13} {q}   ({why})"
-              + ("" if ok else f"  ← ต้องได้ {want or '→Gemini'}"))
+        print(f"{'✅' if ok else '❌'} {str(got or '→AI'):<13} {q}   ({why})"
+              + ("" if ok else f"  ← ต้องได้ {want or '→AI'}"))
 
     print()
     for ent, key, want, why in VALIDATE:
@@ -89,20 +89,20 @@ def main() -> int:
     bad += not ok
     print(f"{'✅' if ok else '❌'} ตรวจรหัสหลักสูตร/หัวข้อปลอม → {out['program_filter']} {out['entities']['fact_topics']}")
 
-    # Gemini เคยส่ง "หลักสูตร 2569 กี่หน่วยกิต" ไป facts ซึ่งไม่มีหน่วยกิต → ต้องถูกย้ายไปทะเบียนหลักสูตร
+    # AI เคยส่ง "หลักสูตร 2569 กี่หน่วยกิต" ไป facts ซึ่งไม่มีหน่วยกิต → ต้องถูกย้ายไปทะเบียนหลักสูตร
     out = validate({"route": "SQL", "intent": "facts", "program_filter": ["iot_bachelor_2569"],
                     "entities": {"fact_topics": ["duration"]}}, "หลักสูตร 2569 กี่หน่วยกิต")
     ok = out["intent"] == "program"
     bad += not ok
-    print(f"{'✅' if ok else '❌'} ถามหน่วยกิตแต่ Gemini ให้ facts → ย้ายเป็น {out['intent']}")
+    print(f"{'✅' if ok else '❌'} ถามหน่วยกิตแต่ AI ให้ facts → ย้ายเป็น {out['intent']}")
 
-    # eval M08: ถามหน่วยกิตรวมทั้งปี Gemini ให้ intent=course + ชื่อวิชา → ต้องถูกย้ายไปทะเบียนหลักสูตร
+    # eval M08: ถามหน่วยกิตรวมทั้งปี AI ให้ intent=course + ชื่อวิชา → ต้องถูกย้ายไปทะเบียนหลักสูตร
     out = validate({"route": "SQL", "intent": "course", "program_filter": ["iot_bachelor_2569"],
                     "entities": {"course_names": ["CALCULUS 1"]}},
                    "ปี 1 ทั้งปีของหลักสูตรไอโอที 2569 เรียนรวมกี่หน่วยกิต")
     ok = out["intent"] == "program" and not out["entities"]["course_names"]
     bad += not ok
-    print(f"{'✅' if ok else '❌'} หน่วยกิตรวมทั้งปีแต่ Gemini ให้ชื่อวิชา → {out['intent']} (M08)")
+    print(f"{'✅' if ok else '❌'} หน่วยกิตรวมทั้งปีแต่ AI ให้ชื่อวิชา → {out['intent']} (M08)")
     out = validate({"route": "SQL", "intent": "course", "program_filter": ["iot_bachelor_2569"],
                     "entities": {"course_names": ["คณิต"]}}, "วิชาคณิตหลักสูตร 2569 กี่หน่วยกิต")
     ok = out["intent"] == "course"

@@ -1,19 +1,17 @@
 """
-จุดเดียวที่สร้าง client ของ Gemini — ใช้ร่วมกันทั้ง router, reranker และตัวเขียนคำตอบ
+จุดเดียวที่เรียก AI — ใช้ร่วมกันทั้ง router, reranker และตัวเขียนคำตอบ
 
-ทำไมต้องใช้ร่วม:
-  * เดิมสร้าง client ใหม่ทุกครั้งที่เรียก = เปิดการเชื่อมต่อ HTTPS ใหม่ทุกครั้ง (เสีย TLS handshake)
-    client ที่ใช้ซ้ำจะเก็บการเชื่อมต่อไว้ (keep-alive) เรียกครั้งถัดไปเร็วขึ้น
-  * client ที่สร้างแล้วไม่เก็บไว้ในตัวแปร จะถูกเก็บกวาดและปิดการเชื่อมต่อก่อน request เสร็จ
-    การเก็บไว้ที่ระดับโมดูลกันปัญหานี้ไปในตัว
+ใช้ API ของ AI Techsure (โมเดล Qwen, รูปแบบ OpenAI chat completions) ผ่าน requests ตรง ๆ
+คู่มือ: https://ai.techsure.xyz/portal/docs/developer.html
+รุ่นที่ใช้ Gemini อยู่ใน git ก่อน commit ที่เปลี่ยนไฟล์นี้ (main ณ 21 ธ.ค. 2569 = 9c001c6)
 
 timeout แยกตามงาน:
-  * router / reranker ต้องเร็ว — ถ้า Google ช้าผิดปกติ ตัดทิ้งแล้วใช้ทางสำรอง ดีกว่าให้ผู้ใช้รอ 30 วิ
+  * router / reranker ต้องเร็ว — ช้าผิดปกติให้ตัดทิ้งแล้วใช้ทางสำรอง ดีกว่าให้ผู้ใช้รอ
   * ตัวเขียนคำตอบจำกัด "เวลาที่เงียบ" ไม่ใช่เวลารวม — คำตอบยาวเขียนได้เต็มที่ตราบใดที่ยังไหลออกมา
-    (เดิมไม่จำกัดเลย: วัด 18 ธ.ค. 2569 มีข้อที่รอ 190 วิ และตอน Google ล่มรอ 30 วิต่อโมเดล)
 """
 from __future__ import annotations
 
+import json
 import os
 import queue
 import threading
@@ -21,64 +19,139 @@ import time
 from functools import lru_cache
 from pathlib import Path
 
+import requests      # ใน Docker มากับ google-genai — ถ้าถอดตัวนั้นออกต้องใส่ requests ใน requirements-serve.txt
+
 ROOT = Path(__file__).resolve().parents[1]
 
 try:
     from dotenv import load_dotenv
+    # ไฟล์แรกชนะ — .env.techsure (ถ้ามี) เก็บเฉพาะคีย์ AI, .env เก็บค่าอื่นทั้งหมด
+    load_dotenv(ROOT / ".env.techsure")
     load_dotenv(ROOT / ".env")
 except ImportError:
     pass
 
-FAST_TIMEOUT_S = float(os.getenv("GEMINI_FAST_TIMEOUT", "10"))
-# รอตัวอักษรแรกของคำตอบได้นานแค่ไหน — ปกติ 1-4 วิ (วัด 10 ครั้ง 18 ธ.ค. 2569) นานกว่านี้ถือว่าล่ม
-FIRST_TEXT_S = float(os.getenv("GEMINI_FIRST_TEXT_TIMEOUT", "10"))
-BACKUP_FIRST_TEXT_S = float(os.getenv("GEMINI_BACKUP_FIRST_TEXT_TIMEOUT", "8"))
-# โมเดลที่เพิ่งเงียบไป (ใน SKIP_S วิ) ให้โอกาสสั้นลง — น่าจะยังล่มอยู่
-RETRY_FIRST_TEXT_S = float(os.getenv("GEMINI_RETRY_FIRST_TEXT_TIMEOUT", "5"))
-# เงียบกลางคำตอบได้นานแค่ไหน — ปกติไม่เกิน 1.6 วิ
-GAP_S = float(os.getenv("GEMINI_GAP_TIMEOUT", "8"))
+DEFAULT_BASE_URL = "https://ai.techsure.xyz/portal-api/api/v1/openai"
+DEFAULT_MODEL = "qwen36-35b-a3b"
+
+FAST_TIMEOUT_S = float(os.getenv("LLM_FAST_TIMEOUT", "10"))
+# รอตัวอักษรแรกของคำตอบได้นานแค่ไหน — ปกติ ~1 วิ
+FIRST_TEXT_S = float(os.getenv("LLM_FIRST_TEXT_TIMEOUT", "10"))
+# ลองซ้ำ หรือเพิ่งเงียบไป (ใน SKIP_S วิ) ให้โอกาสสั้นลง — น่าจะยังล่มอยู่
+RETRY_FIRST_TEXT_S = float(os.getenv("LLM_RETRY_FIRST_TEXT_TIMEOUT", "5"))
+# เงียบกลางคำตอบได้นานแค่ไหน
+GAP_S = float(os.getenv("LLM_GAP_TIMEOUT", "8"))
+SKIP_S = 30
 
 # ข้อความเมื่อเขียนคำตอบไม่ได้เลย — ใช้ที่เดียวกันทั้งเว็บและ API
 AI_BUSY = ("ขอโทษครับ ตอนนี้ระบบ AI ขัดข้องชั่วคราว ยังตอบคำถามนี้ไม่ได้ ลองถามใหม่อีกครั้งในอีกสักครู่นะครับ\n\n"
            "ถ้ารีบ ติดต่อภาควิชาได้ที่ iote@kmitl.ac.th หรือ LINE @iotekmitl")
+NO_KEY = "ไม่พบ TECHSURE_API_KEY"
 
 
-@lru_cache(maxsize=4)
-def get_client(timeout_s: float | None = None):
-    """คืน (client, types) หรือ (None, None) ถ้าไม่มี API key / ไม่ได้ติดตั้ง SDK"""
-    key = os.getenv("GEMINI_API_KEY")
-    if not key:
-        return None, None
-    try:
-        from google import genai
-        from google.genai import types
-    except ImportError:
-        return None, None
-    opts = types.HttpOptions(timeout=int(timeout_s * 1000)) if timeout_s else None
-    return genai.Client(api_key=key, http_options=opts), types
+class LLMError(RuntimeError):
+    """API ตอบกลับเป็น error — retry_after คือวินาทีที่เขาบอกให้รอ (None = ไม่ได้บอก)"""
+
+    def __init__(self, status: int, msg: str, retry_after: float | None = None):
+        super().__init__(f"{status} {msg}".strip())
+        self.status, self.retry_after = status, retry_after
 
 
-def fast_client():
-    """สำหรับงานสั้นที่ต้องการคำตอบเร็ว (router, reranker)"""
-    return get_client(FAST_TIMEOUT_S)
+class LLMSilent(TimeoutError):
+    """AI ไม่ส่งอะไรมาเลยนานเกินกำหนด"""
 
 
-def answer_client():
+def has_key() -> bool:
+    return bool(os.getenv("TECHSURE_API_KEY"))
+
+
+def model_name() -> str:
+    return os.getenv("TECHSURE_MODEL") or DEFAULT_MODEL
+
+
+@lru_cache(maxsize=1)
+def _session() -> requests.Session:
+    """ใช้ session เดียวตลอด — เก็บการเชื่อมต่อ HTTPS ไว้ เรียกครั้งถัดไปไม่ต้องต่อใหม่"""
+    s = requests.Session()
+    # Cloudflare หน้าเซิร์ฟเวอร์เขาบล็อก User-Agent ของไลบรารีบางตัว จึงตั้งชื่อเอง
+    s.headers["User-Agent"] = "nongauaniot/1.0"
+    adapter = requests.adapters.HTTPAdapter(pool_maxsize=20)
+    s.mount("https://", adapter)
+    return s
+
+
+def _post(system: str, user: str, timeout, **extra) -> requests.Response:
+    if not has_key():
+        raise LLMError(0, NO_KEY)
+    messages = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": user}]
+    r = _session().post(
+        (os.getenv("TECHSURE_BASE_URL") or DEFAULT_BASE_URL).rstrip("/") + "/chat/completions",
+        headers={"Authorization": f"Bearer {os.environ['TECHSURE_API_KEY']}"},
+        # ปิดการคิดก่อนตอบ — เปิดไว้จะช้าหลายวินาที และ token อาจหมดก่อนได้คำตอบ
+        json={"model": model_name(), "messages": messages, "reasoning_effort": "none", **extra},
+        timeout=timeout, stream=bool(extra.get("stream")))
+    if r.status_code != 200:
+        try:
+            wait = float(r.headers.get("Retry-After", ""))
+        except ValueError:
+            wait = None
+        body = r.content.decode("utf-8", "replace")
+        r.close()
+        raise LLMError(r.status_code, " ".join(body.split())[:200], wait)
+    return r
+
+
+def generate(system: str, user: str, *, max_tokens: int, temperature: float = 0.0,
+             timeout: float = FAST_TIMEOUT_S, **extra) -> str:
+    """เรียกครั้งเดียวได้ข้อความทั้งก้อน · โยน exception ถ้าล้ม"""
+    r = _post(system, user, (5, timeout), max_tokens=max_tokens, temperature=temperature, **extra)
+    return r.json()["choices"][0]["message"].get("content") or ""
+
+
+def generate_json(system: str, user: str, schema: dict, max_tokens: int) -> dict:
     """
-    สำหรับเขียนคำตอบ — เวลาที่ผู้ใช้รอคุมด้วย stream_chunks() ข้างล่าง
-    120 วิ ตรงนี้แค่กันเธรดที่ถูกทิ้งค้างตลอดไป
+    งานสั้นที่ต้องได้ JSON ตาม schema (router / reranker)
+    แน่นชั่วคราวลองซ้ำหนึ่งครั้ง · ล้มอีกโยน exception ให้ผู้เรียกถอยไปทางสำรองของตัวเอง
     """
-    return get_client(120)
+    fmt = {"type": "json_schema", "json_schema": {"name": "result", "schema": schema}}
+    for last in (False, True):
+        try:
+            return json.loads(generate(system, user, max_tokens=max_tokens, response_format=fmt))
+        except Exception as exc:  # noqa: BLE001
+            mark_failed(exc)
+            if last or not worth_retry(exc):
+                raise
+            time.sleep(retry_delay(exc))
+    raise AssertionError("unreachable")
 
 
-class GeminiSilent(TimeoutError):
-    """Gemini ไม่ส่งอะไรมาเลยนานเกินกำหนด"""
+def stream_text(system: str, user: str, *, max_tokens: int, temperature: float):
+    """คืนข้อความทีละชิ้น · สตรีมขาดก่อนจบจะโยน exception (ไม่ปล่อยให้คำตอบครึ่งเดียวดูเหมือนจบแล้ว)"""
+    with _post(system, user, (5, 60), max_tokens=max_tokens, temperature=temperature, stream=True) as r:
+        # ค่าเริ่มต้นของ iter_lines รอให้ครบ 512 ไบต์ก่อนค่อยส่งต่อ คำตอบจะขึ้นช้าเป็นก้อน ๆ
+        for raw in r.iter_lines(chunk_size=None if getattr(r.raw, "chunked", False) else 1):
+            line = raw.decode("utf-8", "replace").strip()
+            if not line.startswith("data:"):
+                continue                       # บรรทัดว่าง / heartbeat
+            data = line[5:].strip()
+            if data == "[DONE]":
+                return
+            ev = json.loads(data)
+            if ev.get("error"):
+                raise LLMError(502, str(ev["error"])[:200])
+            choice = (ev.get("choices") or [{}])[0]
+            piece = (choice.get("delta") or {}).get("content")
+            if piece:
+                yield piece
+            if choice.get("finish_reason"):
+                return
+    raise ConnectionError("disconnected: สตรีมจบก่อนได้คำตอบครบ")
 
 
 def stream_chunks(start, first_s: float, gap_s: float = GAP_S):
     """
-    อ่านสตรีมจาก start() โดยไม่ยอมเงียบนานเกินกำหนด — เกินแล้วโยน GeminiSilent ให้ผู้เรียกเปลี่ยนโมเดล
-    ใช้เธรดแทน timeout ของ SDK เพราะค่านั้นถูกส่งไปเป็นเส้นตายของทั้งคำตอบ คำตอบยาวจะโดนตัดกลางทาง
+    อ่านสตรีมจาก start() โดยไม่ยอมเงียบนานเกินกำหนด — เกินแล้วโยน LLMSilent
+    ใช้เธรดเพราะเซิร์ฟเวอร์ส่ง heartbeat ระหว่างเงียบ timeout ของ requests จึงจับไม่ได้
     """
     q: queue.Queue = queue.Queue()
     stop = threading.Event()
@@ -93,14 +166,14 @@ def stream_chunks(start, first_s: float, gap_s: float = GAP_S):
         except Exception as exc:  # noqa: BLE001 — ส่งต่อไปโยนในเธรดของผู้เรียก
             q.put(("error", exc))
 
-    threading.Thread(target=pump, daemon=True, name="gemini-stream").start()
+    threading.Thread(target=pump, daemon=True, name="llm-stream").start()
     wait = first_s
     try:
         while True:
             try:
                 kind, val = q.get(timeout=wait)
             except queue.Empty:
-                raise GeminiSilent(f"ไม่มีข้อความจาก Gemini ใน {wait:g} วิ") from None
+                raise LLMSilent(f"ไม่มีข้อความจาก AI ใน {wait:g} วิ") from None
             if kind == "end":
                 return
             if kind == "error":
@@ -111,71 +184,45 @@ def stream_chunks(start, first_s: float, gap_s: float = GAP_S):
         stop.set()
 
 
-# โมเดลที่เพิ่งเงียบ/ต่อไม่ติด — ลองตัวอื่นก่อนช่วงสั้น ๆ ไม่ให้ทุกคำถามต้องรอจนหมดเวลาซ้ำ
+# เวลาที่ AI เงียบ/ต่อไม่ติดครั้งล่าสุด — คำถามถัด ๆ ไปจะได้ไม่ต้องรอเต็มเวลาซ้ำ
 # ไม่นับ 429/503 เพราะตอบกลับทันทีอยู่แล้ว ไม่ทำให้รอ
-SKIP_S = 30
-_silent_at: dict[str, float] = {}
+_silent_at = float("-inf")
 
 
 def is_silent(exc: Exception) -> bool:
+    if isinstance(exc, LLMError):
+        return False
     if isinstance(exc, TimeoutError):
         return True
     msg = f"{type(exc).__name__} {exc}".lower()
     return any(k in msg for k in ("timed out", "timeout", "deadline", "ssl", "connect", "disconnected"))
 
 
-def mark_failed(model: str, exc: Exception) -> None:
+def mark_failed(exc: Exception) -> None:
+    global _silent_at
     if is_silent(exc):
-        _silent_at[model] = time.monotonic()
+        _silent_at = time.monotonic()
 
 
-def recently_silent(model: str) -> bool:
-    return time.monotonic() - _silent_at.get(model, float("-inf")) < SKIP_S
+def recently_silent() -> bool:
+    return time.monotonic() - _silent_at < SKIP_S
 
 
-def first_text_limit(model: str, is_backup: bool) -> float:
-    limit = BACKUP_FIRST_TEXT_S if is_backup else FIRST_TEXT_S
-    return min(limit, RETRY_FIRST_TEXT_S) if recently_silent(model) else limit
+def first_text_limit(is_retry: bool) -> float:
+    return min(FIRST_TEXT_S, RETRY_FIRST_TEXT_S) if is_retry or recently_silent() else FIRST_TEXT_S
 
 
-def order_models(models: list[str]) -> list[str]:
-    """ตัวที่เพิ่งเงียบไปอยู่ท้ายแถว (ลำดับเดิมถ้าปกติทุกตัว หรือเงียบทุกตัว)"""
-    return sorted(models, key=recently_silent)
-
-
-def is_overloaded(exc: Exception) -> bool:
+def worth_retry(exc: Exception) -> bool:
     """
-    429 = โควตารายนาทีเต็ม (free tier flash-lite ได้ 15 ครั้ง/นาที ใช้ร่วมกันทั้ง router
-          reranker และตัวเขียนคำตอบ — คนใช้พร้อมกัน 3-4 คนก็ชนแล้ว)
-    503 = เซิร์ฟเวอร์ Google แน่นชั่วคราว
-    ทั้งสองแบบแก้ได้ด้วยการเปลี่ยนไปใช้โมเดลอื่น เพราะโควตาแยกกันตามโมเดล
+    429 มีสองแบบ: ยิงพร้อมกันเกิน (รอ ~2 วิแล้วลองใหม่ได้) กับโควตาวัน/เดือนเต็ม (ลองกี่ครั้งก็ไม่ได้)
+    แยกด้วยเวลาที่เขาบอกให้รอ
     """
-    msg = str(exc)
-    return any(s in msg for s in ("429", "RESOURCE_EXHAUSTED", "503", "UNAVAILABLE"))
+    if isinstance(exc, LLMError):
+        if exc.status == 429:
+            return exc.retry_after is not None and exc.retry_after <= 3
+        return exc.status >= 500
+    return False
 
 
-def fast_models() -> list[str]:
-    """ลำดับโมเดลสำหรับ router / reranker: ตัวหลัก แล้วตัวสำรอง"""
-    primary = os.getenv("GEMINI_MODEL_ROUTER", "gemini-3.5-flash-lite")
-    backup = os.getenv("GEMINI_MODEL_FALLBACK", "gemini-3.1-flash-lite")
-    return order_models([primary] + ([backup] if backup and backup != primary else []))
-
-
-def generate_fast(contents: str, cfg) -> tuple[object, str]:
-    """
-    เรียกโมเดลงานสั้น (router / reranker) — ถ้าตัวหลักติดโควตาหรือแน่น เปลี่ยนไปตัวสำรองทันที
-    คืน (response, ชื่อโมเดลที่ตอบ) · โยน exception ต่อถ้าล้มทุกตัว ให้ผู้เรียกถอยไปทางสำรองของตัวเอง
-    """
-    client, _ = fast_client()
-    if client is None:
-        raise RuntimeError("ไม่พบ GEMINI_API_KEY")
-    models = fast_models()
-    for i, model in enumerate(models):
-        try:
-            return client.models.generate_content(model=model, contents=contents, config=cfg), model
-        except Exception as exc:  # noqa: BLE001
-            mark_failed(model, exc)
-            if i + 1 < len(models) and is_overloaded(exc):
-                continue
-            raise
-    raise RuntimeError("ไม่มีโมเดลให้เรียก")
+def retry_delay(exc: Exception) -> float:
+    return (getattr(exc, "retry_after", None) or 0.5) if worth_retry(exc) else 0.5

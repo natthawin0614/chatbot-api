@@ -6,14 +6,12 @@
 
 ทำไมใช้ API ไม่ใช่โมเดลโลคอล: เครื่องที่พัฒนามี RAM ว่างราว 2.9 GB
 ตัว embedder กินไปแล้ว 1.2 GB ถ้าโหลด BGE-reranker อีก 1.1 GB จะเสี่ยงเต็ม
-ส่วน Flash-Lite มีโควตาฟรี 500 ครั้ง/วัน ซึ่งเกินพอสำหรับพัฒนาและเดโม
+จึงใช้ AI ตัวเดียวกับที่เขียนคำตอบ (app/llm.py)
 
 ถ้าเรียก API ไม่ได้ จะคืนอันดับเดิมแทนการล้ม — ระบบยังตอบได้ แค่คุณภาพลดลง
 """
 from __future__ import annotations
 
-import json
-import os
 import sys
 from pathlib import Path
 
@@ -22,7 +20,6 @@ if hasattr(sys.stdout, "reconfigure"):
 
 ROOT = Path(__file__).resolve().parents[2]
 SNIPPET = 700          # ตัดเนื้อหาให้สั้นก่อนส่ง ประหยัด token โดยยังพอตัดสินได้
-DEFAULT_MODEL = "gemini-3.5-flash-lite"
 
 PROMPT = """คุณกำลังช่วยคัดเอกสารเพื่อตอบคำถามของนักเรียนที่สนใจเข้าเรียนสาขาวิศวกรรมไอโอที
 
@@ -46,48 +43,27 @@ SCHEMA = {
 }
 
 
-def _client():
-    from app.llm import fast_client
-    return fast_client()
-
-
-def rerank(query: str, hits: list[dict], top_k: int = 5,
-           model: str | None = None) -> tuple[list[dict], str]:
+def rerank(query: str, hits: list[dict], top_k: int = 5) -> tuple[list[dict], str]:
     """คืน (ผลที่จัดอันดับใหม่, บันทึกว่าจัดด้วยวิธีไหน)"""
     if len(hits) <= 1:
         return hits[:top_k], "ข้ามการจัดอันดับ (ผลน้อยเกินไป)"
 
-    client, types = _client()
-    if client is None:
+    from app.llm import generate_json, has_key, model_name, recently_silent
+    if not has_key():
         return hits[:top_k], "ไม่มี API key — ใช้อันดับเดิมจาก RRF"
+    # AI เพิ่งเงียบไปในคำถามนี้ (router รอจนหมดเวลา) — ข้ามขั้นนี้ เก็บเวลาไว้ให้ตัวเขียนคำตอบ
+    if recently_silent():
+        return hits[:top_k], "ข้ามการจัดอันดับ (AI เพิ่งขัดข้อง) — ใช้อันดับเดิม"
 
-    # Gemini เพิ่งเงียบไปในคำถามนี้ (router รอจนหมดเวลา) — ข้ามขั้นนี้ เก็บเวลาไว้ให้ตัวเขียนคำตอบ
-    from app.llm import recently_silent
-    if recently_silent(os.getenv("GEMINI_MODEL_ROUTER", DEFAULT_MODEL)):
-        return hits[:top_k], "ข้ามการจัดอันดับ (Gemini เพิ่งขัดข้อง) — ใช้อันดับเดิม"
-
-    model = model or os.getenv("GEMINI_MODEL_ROUTER", DEFAULT_MODEL)
     docs = "\n\n".join(
         f"[{i}] แหล่ง: {h.get('source_label') or h.get('url')}\n"
         f"{' '.join(h['content'].split())[:SNIPPET]}"
         for i, h in enumerate(hits))
 
     try:
-        cfg = types.GenerateContentConfig(
-            temperature=0.0, max_output_tokens=1024,
-            response_mime_type="application/json", response_schema=SCHEMA,
-            automatic_function_calling={"disable": True},
-        )
-        contents = PROMPT.format(query=query, docs=docs)
-        if model != os.getenv("GEMINI_MODEL_ROUTER", DEFAULT_MODEL):
-            resp = client.models.generate_content(model=model, contents=contents, config=cfg)
-        else:
-            # ติดโควตาหรือ Google แน่น → เปลี่ยนไปโมเดลสำรองทันที
-            from app.llm import generate_fast
-            resp, model = generate_fast(contents, cfg)
-        data = json.loads(resp.text)
+        data = generate_json("", PROMPT.format(query=query, docs=docs), SCHEMA, max_tokens=1024)
     except Exception as exc:  # noqa: BLE001
-        return hits[:top_k], f"จัดอันดับใหม่ไม่สำเร็จ ({str(exc).splitlines()[0][:60]}) — ใช้อันดับเดิม"
+        return hits[:top_k], f"จัดอันดับใหม่ไม่สำเร็จ ({(str(exc).splitlines() or [''])[0][:60]}) — ใช้อันดับเดิม"
 
     order = [i for i in data.get("ranking", []) if isinstance(i, int) and 0 <= i < len(hits)]
     if not order:
@@ -101,7 +77,7 @@ def rerank(query: str, hits: list[dict], top_k: int = 5,
             rec["rerank_position"] = len(ranked) + 1
             ranked.append(rec)
 
-    return ranked[:top_k], f"จัดอันดับใหม่ด้วย {model}"
+    return ranked[:top_k], f"จัดอันดับใหม่ด้วย {model_name()}"
 
 
 def main() -> None:
