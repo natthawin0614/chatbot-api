@@ -1,10 +1,13 @@
-# ใช้: cp .env.example .env  (ใส่ GEMINI_API_KEY)  แล้ว  docker compose up -d --build
+# ใช้: cp .env.example .env  (ใส่ TECHSURE_API_KEY)  แล้ว  docker compose up -d --build
 services:
   chatbot:
     build: .
     image: nongauaniot:latest
     container_name: nongauaniot
-    env_file: .env
+    env_file:
+      - .env
+      - path: .env.techsure     # ไม่บังคับ — แยกเก็บเฉพาะคีย์ AI ถ้ามีจะใช้แทนค่าใน .env
+        required: false
     environment:
       HOST: 0.0.0.0          # ใน container ต้องเปิดรับทุก interface เสมอ ไม่ว่า .env จะตั้งอะไร
       PORT: 8000

@@ -6,9 +6,8 @@
   2. _detect_scope()    ใช้ keyword list ซึ่งรองรับแค่ 2 หลักสูตร ทั้งที่ตอนนี้มี 6
   3. เขียนคำถามใหม่     ไม่มีเลย ทำให้ถามต่อว่า "แล้วอีกหลักสูตรล่ะ" พังทันที
 
-ที่นี่ยุบเป็นการเรียก Flash-Lite ครั้งเดียวที่บังคับ JSON schema
+ที่นี่ยุบเป็นการเรียก AI ครั้งเดียวที่บังคับ JSON schema
 ได้ทั้งเส้นทาง หลักสูตรที่เกี่ยว เอนทิตี และคำถามที่เขียนใหม่ให้อ่านรู้เรื่องเดี่ยว ๆ
-ราคาราว 0.004 บาทต่อคำถาม
 
 ใช้ทดสอบ: python -m app.router.analyzer "คำถาม"
 """
@@ -16,7 +15,6 @@ from __future__ import annotations
 
 import json
 import re
-import os
 import sqlite3
 import sys
 import time
@@ -167,7 +165,7 @@ def people_list() -> str:
     """
     รายชื่อในทะเบียนให้ router ดู (entity linking) — เดิม router ไม่รู้ว่าทะเบียนมีใครบ้าง
     ผู้ใช้พิมพ์ชื่อผิดนิดเดียว ("พิกุนแก้ว") ก็ส่งชื่อผิดไปค้น SQL แล้วไม่เจอ
-    ~50 บรรทัด ราว 1,500 token คงที่ทุกครั้ง (Gemini แคช system prompt ที่ซ้ำให้เอง)
+    ~50 บรรทัด ราว 1,500 token คงที่ทุกครั้ง
     """
     if not DB_PATH.exists():
         return "(ยังไม่มีฐานข้อมูล)"
@@ -181,13 +179,7 @@ def people_list() -> str:
                      for n, t in rows)
 
 
-def _client():
-    from app.llm import fast_client
-    return fast_client()
-
-
-def analyze(query: str, history: list[dict] | None = None,
-            model: str | None = None) -> dict:
+def analyze(query: str, history: list[dict] | None = None) -> dict:
     """
     history: [{"role": "user"|"assistant", "text": "..."}] เรียงเก่า→ใหม่
     คืน dict ตาม SCHEMA เสมอ ถ้าเรียก LLM ไม่ได้จะถอยไปเส้น VECTOR ซึ่งปลอดภัยที่สุด
@@ -208,7 +200,7 @@ def analyze(query: str, history: list[dict] | None = None,
         return quick
 
     def fallback(why: str) -> dict:
-        # Gemini ใช้ไม่ได้ → ใช้กฎชุดเต็มแบบเดิมช่วยเลือกเส้น (ผิดบ้างแต่ดีกว่าค้นเอกสารอย่างเดียว)
+        # AI ใช้ไม่ได้ → ใช้กฎชุดเต็มแบบเดิมช่วยเลือกเส้น (ผิดบ้างแต่ดีกว่าค้นเอกสารอย่างเดียว)
         # ยกเว้นคำถามที่อ้างประวัติ ซึ่งกฎเขียนใหม่ไม่ได้ → ค้นเอกสารด้วยประโยคเดิม
         old = None if (history and context_dependent) else legacy_route(query)
         if old:
@@ -220,45 +212,32 @@ def analyze(query: str, history: list[dict] | None = None,
                 "sub_queries": [], "confidence": 0.3,
                 "decided_by": f"{why} — ถอยไปเส้น VECTOR"}
 
-    client, types = _client()
-    if client is None:
+    from app.llm import generate_json, has_key, model_name
+    if not has_key():
         return fallback("ไม่มี API key")
 
-    # คำนวณเวกเตอร์ของคำถามบนเครื่องไปพร้อมกับรอ Gemini — ถ้าได้เส้นค้นเอกสารจะใช้ซ้ำจากแคชทันที
+    # คำนวณเวกเตอร์ของคำถามบนเครื่องไปพร้อมกับรอ AI — ถ้าได้เส้นค้นเอกสารจะใช้ซ้ำจากแคชทันที
     _warm_embedding(query)
 
-    model_override = model
-    model = model or os.getenv("GEMINI_MODEL_ROUTER", "gemini-3.5-flash-lite")
     convo = ""
     if history:
         recent = history[-MAX_HISTORY * 2:]
         convo = "ประวัติการสนทนาล่าสุด:\n" + "\n".join(
             f"  {'ผู้ใช้' if h['role'] == 'user' else 'บอต'}: {h['text'][:200]}" for h in recent) + "\n\n"
 
-    cfg = types.GenerateContentConfig(
-        system_instruction=INSTRUCTION.format(programs=program_list(), people=people_list()),
-        temperature=0.0, max_output_tokens=600,
-        response_mime_type="application/json", response_schema=SCHEMA,
-        automatic_function_calling={"disable": True},
-    )
     # แนบวิชาที่ความหมายใกล้คำถาม (ค้นบนเครื่อง ~0.15 วิ) — ใส่ใน contents ไม่ใช่ system prompt
-    # เพื่อให้ system prompt คงที่ทุกครั้ง Gemini จะได้แคชไว้
+    # เพื่อให้ system prompt คงที่ทุกครั้ง
     from app.retrieve.course_match import router_hint
     contents = f"{convo}{router_hint(query)}{rule_hints(query)}คำถามล่าสุด: {query}"
     try:
-        if model_override:
-            resp = client.models.generate_content(model=model, contents=contents, config=cfg)
-        else:
-            # ติดโควตา (429) หรือ Google แน่น (503) → เปลี่ยนไปโมเดลสำรองทันที ไม่ต้องรอแล้วลองซ้ำ
-            from app.llm import generate_fast
-            resp, model = generate_fast(contents, cfg)
-        data = json.loads(resp.text)
+        data = generate_json(INSTRUCTION.format(programs=program_list(), people=people_list()),
+                             contents, SCHEMA, max_tokens=600)
     except Exception as exc:  # noqa: BLE001
         msg = (str(exc).splitlines() or [""])[0][:60]
         return fallback(f"router ล้มเหลว ({msg})")
 
     validate(data, query)
-    data["decided_by"] = f"llm:{model}"
+    data["decided_by"] = f"llm:{model_name()}"
     return data
 
 
@@ -276,7 +255,7 @@ def _warm_embedding(query: str) -> None:
 
 @lru_cache(maxsize=1)
 def person_names_full() -> tuple[str, ...]:
-    """ชื่อ-นามสกุลอาจารย์ในทะเบียน (ไม่มีคำนำหน้า) — ใช้ตรวจชื่อที่ Gemini ส่งมา"""
+    """ชื่อ-นามสกุลอาจารย์ในทะเบียน (ไม่มีคำนำหน้า) — ใช้ตรวจชื่อที่ AI ส่งมา"""
     strip = re.compile(r"^((นางสาว|น\.ส|ศ|รศ|ผศ|อ|ดร|นาย|นาง)\.?\s*)+")
     if not DB_PATH.exists():
         return ()
@@ -288,7 +267,7 @@ def person_names_full() -> tuple[str, ...]:
 
 
 def _match_person(name: str) -> str | None:
-    """ชื่อที่ Gemini ส่งมา → ชื่อในทะเบียน (ตรง / เป็นส่วนหนึ่ง / สะกดใกล้เคียง) ไม่เจอคืน None"""
+    """ชื่อที่ AI ส่งมา → ชื่อในทะเบียน (ตรง / เป็นส่วนหนึ่ง / สะกดใกล้เคียง) ไม่เจอคืน None"""
     import difflib
     name = re.sub(r"^((อาจารย์|อ\.|ดร\.|ผศ\.|รศ\.|ศ\.)\s*)+", "", (name or "").strip())
     if len(name) < 2:
@@ -304,7 +283,7 @@ def _match_person(name: str) -> str | None:
 
 def validate(data: dict, query: str) -> dict:
     """
-    ตรวจสิ่งที่ Gemini ดึงออกมากับทะเบียน — LLM อาจแต่งค่าที่ไม่มีจริง หรือถูกผู้ใช้หลอกให้ใส่ข้อความแปลก ๆ
+    ตรวจสิ่งที่ AI ดึงออกมากับทะเบียน — LLM อาจแต่งค่าที่ไม่มีจริง หรือถูกผู้ใช้หลอกให้ใส่ข้อความแปลก ๆ
       program_filter → เฉพาะรหัสหลักสูตรที่มีจริง
       course_codes   → เฉพาะรหัสวิชาที่มีจริง (เลข 8 หลักอื่นอาจเป็นเบอร์โทร)
       person_names   → แปลงเป็นชื่อในทะเบียน ไม่ตรงใครเลยก็ตัดทิ้ง
@@ -324,12 +303,12 @@ def validate(data: dict, query: str) -> dict:
         looks_like = not NOT_COURSE_CODE_RE.search(query)
         ent["course_codes"] = [c for c in ent["course_codes"]
                                if c in codes or (looks_like and re.fullmatch(r"01\d{6}", c))]
-    # ภาคเรียนต้องเป็น "ปี/เทอม" (1/2) หรือ "ALL" — Gemini บางครั้งส่ง "1" มา แล้วค้นทะเบียนได้ว่างเปล่า (M08)
+    # ภาคเรียนต้องเป็น "ปี/เทอม" (1/2) หรือ "ALL" — AI บางครั้งส่ง "1" มา แล้วค้นทะเบียนได้ว่างเปล่า (M08)
     sem = ent.get("semester")
     if sem and sem != "ALL" and not re.fullmatch(r"\d/\d", str(sem).strip()):
         ent["semester"] = None
     # "ปี 1 ทั้งปีเรียนรวมกี่หน่วยกิต" — ถามหน่วยกิตรวมของหลักสูตร ไม่ได้ถามวิชาใดวิชาหนึ่ง
-    # Gemini บางครั้งให้ intent=course + ชื่อวิชา แล้วได้แค่วิชาเดียวมาตอบ (eval M08 พังรอบ 20 ธ.ค.)
+    # AI บางครั้งให้ intent=course + ชื่อวิชา แล้วได้แค่วิชาเดียวมาตอบ (eval M08 พังรอบ 20 ธ.ค.)
     # กฎเดิม (หน่วยกิตรวม) ตอบถูกเสมอ → ถ้าถามหน่วยกิต รู้หลักสูตร และไม่เอ่ยถึงวิชาหรือรหัสวิชา ให้ใช้ทะเบียนหลักสูตร
     if "หน่วยกิต" in query and data["program_filter"] and "วิชา" not in query \
             and not ent.get("course_codes") and data.get("route") in ("SQL", "VECTOR"):

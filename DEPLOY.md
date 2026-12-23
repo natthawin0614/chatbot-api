@@ -3,7 +3,7 @@
 ## สิ่งที่ต้องมี
 - เครื่องที่มี Docker + Docker Compose (Linux, Windows หรือ Mac ก็ได้)
 - RAM อย่างน้อย **2 GB** (โมเดลค้นหาใช้ประมาณ 1.2 GB) และพื้นที่ดิสก์ประมาณ **4 GB**
-- Gemini API key ขอได้ที่ https://aistudio.google.com/apikey
+- API key ของ AI Techsure (`tsk_…`) สร้างที่ https://ai.techsure.xyz/portal/
 - ไม่ต้องใช้ GPU
 
 ## ขั้นตอน (ครั้งแรก)
@@ -12,7 +12,7 @@ git clone https://github.com/natthawin0614/chatbot-api.git
 cd chatbot-api
 
 cp .env.example .env
-nano .env                 # ใส่ GEMINI_API_KEY=... (ค่าอื่นใช้ค่าเริ่มต้นได้)
+nano .env                 # ใส่ TECHSURE_API_KEY=... (ค่าอื่นใช้ค่าเริ่มต้นได้)
 
 docker compose up -d --build
 ```
@@ -37,8 +37,8 @@ docker compose up -d --build
 ## ตั้งค่าที่ใช้บ่อย (ใน `.env`)
 | ตัวแปร | ความหมาย |
 |---|---|
-| `GEMINI_API_KEY` | **จำเป็น** |
-| `GEMINI_MODEL_ANSWER` / `_ROUTER` / `_FALLBACK` | เลือกโมเดล Gemini (ดูคำอธิบายโควตาใน .env.example) |
+| `TECHSURE_API_KEY` | **จำเป็น** |
+| `TECHSURE_BASE_URL` / `TECHSURE_MODEL` | ที่อยู่ API และชื่อโมเดล (ปกติไม่ต้องแก้) |
 | `ALLOWED_ORIGINS` | ใส่โดเมนของเว็บหน้าบ้านที่จะเรียก API ข้ามโดเมน เช่น `https://my-web.com` ถ้าใช้หน้าเว็บที่มากับระบบไม่ต้องตั้ง |
 | `PUBLISH_PORT` | พอร์ตที่เปิดบนเครื่องเซิร์ฟเวอร์ (ค่าเริ่มต้น 8000) |
 
